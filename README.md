@@ -1,0 +1,53 @@
+# Loja Reis 3D
+
+Plataforma da **Reis Impressão 3D**: loja virtual pública + **Gestor** (painel administrativo) usando o mesmo banco de dados.
+
+- Frontend: React + TypeScript (Vite), hospedado na Vercel.
+- Banco, login e fotos: Supabase (PostgreSQL + Auth + Storage).
+- Regras financeiras (totais, saldos, pagamentos, fluxo de caixa) ficam **no banco**, com gatilhos e testes.
+
+## Rotas
+
+| Rota | O que é |
+| --- | --- |
+| `/` | Catálogo com busca e categorias |
+| `/produto/:slug` | Página do produto (WhatsApp e compartilhar) |
+| `/gestor/login` | Login do administrador |
+| `/gestor/...` | Painel (produtos, categorias, configurações) |
+
+## Configuração do Supabase
+
+1. Em **SQL Editor**, rode o conteúdo de `supabase/migrations/0001_init.sql`.
+2. Em **Authentication > Sign In / Providers**, desative *Allow new users to sign up*.
+3. Em **Authentication > Users > Add user**, crie o usuário do administrador (e-mail e senha, marque *Auto Confirm*).
+4. Entre em `/gestor/login` com esse usuário. O **primeiro** login vira administrador automaticamente.
+
+## Variáveis de ambiente (Vercel e `.env.local`)
+
+```
+VITE_SUPABASE_URL=https://SEU-PROJETO.supabase.co
+VITE_SUPABASE_ANON_KEY=chave anon/publishable
+```
+
+A chave anon é pública por natureza; a segurança vem das regras RLS do banco. **Nunca** coloque a chave `service_role` no frontend.
+
+## Desenvolvimento
+
+```
+npm install
+npm run dev
+```
+
+## Testes do banco
+
+Com um PostgreSQL 16 local escutando em `/tmp:5433`:
+
+```
+supabase/tests/run_local.sh
+```
+
+Os testes cobrem: produto sem foto, duplicidades, entrada/saldo, pagamento acima do saldo, "Concluído" nunca vira "Pago", marcar "Pago" registra o saldo uma única vez no caixa, cobrança de vários pedidos, orçamento → pedido, precificação e permissões (visitante, usuário comum, admin).
+
+## Backups
+
+O plano gratuito do Supabase não guarda backups automáticos acessíveis. Até a exportação pelo Gestor ficar pronta, use **Database > Backups** (planos pagos) ou exporte as tabelas em CSV pelo Table Editor.
