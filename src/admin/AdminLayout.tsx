@@ -6,6 +6,10 @@ import { Logo } from '../components/Logo'
 
 // Apenas módulos já implementados aparecem aqui (sem botões decorativos).
 const NAV = [
+  { to: '/gestor/pedidos', label: 'Pedidos' },
+  { to: '/gestor/clientes', label: 'Clientes' },
+  { to: '/gestor/recebimentos', label: 'Recebimentos' },
+  { to: '/gestor/caixa', label: 'Fluxo de caixa' },
   { to: '/gestor/produtos', label: 'Produtos' },
   { to: '/gestor/categorias', label: 'Categorias' },
   { to: '/gestor/configuracoes', label: 'Configurações' },

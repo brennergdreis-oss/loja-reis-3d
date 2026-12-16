@@ -12,3 +12,32 @@ export interface BusinessSettings {
   filament_price_kg: number; energy_price_kwh: number; printer_power_w: number
   printer_price: number; printer_life_hours: number; default_margin_pct: number
 }
+
+export interface Customer {
+  id: string; name: string; phone: string | null; whatsapp: string | null; address: string | null; notes: string | null
+  created_at: string
+}
+export interface CustomerV extends Customer { orders_count: number; orders_total: number; paid_total: number; balance: number }
+
+export type OrderStatus = 'aguardando' | 'em_producao' | 'concluido' | 'aguardando_pagamento' | 'pago'
+export type DeliveryMethod = 'retira_local' | 'correios_sedex' | 'entrega'
+export type DeliveryStatus = 'pendente' | 'a_caminho' | 'entregue' | 'retira_local' | 'correios_sedex'
+
+export interface OrderItem {
+  id?: string; product_id: string | null; name: string; description: string | null; quantity: number; unit_price: number; position?: number
+}
+export interface OrderV {
+  id: string; number: number; customer_id: string; quote_id: string | null; status: OrderStatus
+  delivery_method: DeliveryMethod; delivery_status: DeliveryStatus; delivery_info: string | null
+  discount: number; shipping: number; due_date: string | null; notes: string | null; created_at: string; updated_at: string
+  customer_name: string; customer_whatsapp: string | null; items_total: number; total: number; paid: number; balance: number
+}
+export interface Payment {
+  id: string; order_id: string; amount: number; kind: 'entrada' | 'parcial' | 'final'
+  method: 'pix' | 'dinheiro' | 'cartao' | 'transferencia' | 'outro'; paid_on: string; notes: string | null; created_at: string
+}
+export interface OrderEvent { id: number; order_id: string; kind: 'status' | 'entrega'; from_value: string | null; to_value: string; note: string | null; created_at: string }
+export interface CashEntry {
+  id: string; direction: 'entrada' | 'saida'; category: string; amount: number; occurred_on: string
+  description: string | null; payment_id: string | null; supplier_id: string | null; created_at: string
+}

@@ -7,6 +7,13 @@ import AdminLayout from './admin/AdminLayout'
 import ProductsAdmin from './admin/ProductsAdmin'
 import CategoriesAdmin from './admin/CategoriesAdmin'
 import SettingsAdmin from './admin/SettingsAdmin'
+import CustomersAdmin from './admin/CustomersAdmin'
+import CustomerDetail from './admin/CustomerDetail'
+import OrdersAdmin from './admin/OrdersAdmin'
+import OrderForm from './admin/OrderForm'
+import OrderDetail from './admin/OrderDetail'
+import Receivables from './admin/Receivables'
+import CashFlow from './admin/CashFlow'
 import { AuthProvider } from './lib/auth'
 import { ToastProvider } from './components/Toast'
 import { supabaseConfigured } from './lib/supabase'
@@ -27,7 +34,15 @@ export default function App() {
             </Route>
             <Route path="gestor/login" element={<Login />} />
             <Route path="gestor" element={<AdminLayout />}>
-              <Route index element={<Navigate to="produtos" replace />} />
+              <Route index element={<Navigate to="pedidos" replace />} />
+              <Route path="pedidos" element={<OrdersAdmin />} />
+              <Route path="pedidos/novo" element={<OrderForm />} />
+              <Route path="pedidos/:id" element={<OrderDetail />} />
+              <Route path="pedidos/:id/editar" element={<OrderForm />} />
+              <Route path="clientes" element={<CustomersAdmin />} />
+              <Route path="clientes/:id" element={<CustomerDetail />} />
+              <Route path="recebimentos" element={<Receivables />} />
+              <Route path="caixa" element={<CashFlow />} />
               <Route path="produtos" element={<ProductsAdmin />} />
               <Route path="categorias" element={<CategoriesAdmin />} />
               <Route path="configuracoes" element={<SettingsAdmin />} />

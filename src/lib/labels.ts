@@ -1,0 +1,31 @@
+import type { DeliveryMethod, DeliveryStatus, OrderStatus, Payment } from './types'
+
+export const STATUS: Record<OrderStatus, { label: string; cls: string }> = {
+  aguardando: { label: 'Aguardando', cls: 'st-gray' },
+  em_producao: { label: 'Em produção', cls: 'st-yellow' },
+  concluido: { label: 'Concluído', cls: 'st-blue' },
+  aguardando_pagamento: { label: 'Aguardando pagamento', cls: 'st-red' },
+  pago: { label: 'Pago', cls: 'st-green' },
+}
+export const STATUS_ORDER: OrderStatus[] = ['aguardando', 'em_producao', 'concluido', 'aguardando_pagamento', 'pago']
+
+export const DELIVERY_METHOD: Record<DeliveryMethod, string> = {
+  retira_local: 'Retira no local', correios_sedex: 'Correios (Sedex)', entrega: 'Entrega',
+}
+export const DELIVERY_STATUS: Record<DeliveryStatus, string> = {
+  pendente: 'Pendente', a_caminho: 'A caminho', entregue: 'Entregue', retira_local: 'Retira no local', correios_sedex: 'Correios (Sedex)',
+}
+export const PAY_METHOD: Record<Payment['method'], string> = {
+  pix: 'PIX', dinheiro: 'Dinheiro', cartao: 'Cartão', transferencia: 'Transferência', outro: 'Outro',
+}
+export const PAY_KIND: Record<Payment['kind'], string> = { entrada: 'Entrada', parcial: 'Parcial', final: 'Final' }
+
+export const fmtDate = (d: string | null | undefined) => {
+  if (!d) return ''
+  const s = d.length === 10 ? d + 'T12:00:00' : d
+  return new Date(s).toLocaleDateString('pt-BR')
+}
+export const fmtDateTime = (d: string) => new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+export const today = () => {
+  const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10)
+}
