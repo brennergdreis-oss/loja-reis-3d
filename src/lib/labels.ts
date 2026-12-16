@@ -29,3 +29,11 @@ export const fmtDateTime = (d: string) => new Date(d).toLocaleString('pt-BR', { 
 export const today = () => {
   const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10)
 }
+
+export const QUOTE_STATUS: Record<import('./types').QuoteStatus, { label: string; cls: string }> = {
+  aberto: { label: 'Aberto', cls: 'st-blue' }, aprovado: { label: 'Aprovado', cls: 'st-green' },
+  recusado: { label: 'Recusado', cls: 'st-gray' }, convertido: { label: 'Virou pedido', cls: 'st-yellow' },
+}
+export const SUPPLIER_KIND: Record<import('./types').Supplier['kind'], string> = {
+  filamentos: 'Filamentos', pecas: 'Peças', equipamentos: 'Equipamentos', embalagens: 'Embalagens', diversos: 'Materiais diversos',
+}

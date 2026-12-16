@@ -48,6 +48,10 @@ supabase/tests/run_local.sh
 
 Os testes cobrem: produto sem foto, duplicidades, entrada/saldo, pagamento acima do saldo, "Concluído" nunca vira "Pago", marcar "Pago" registra o saldo uma única vez no caixa, cobrança de vários pedidos, orçamento → pedido, precificação e permissões (visitante, usuário comum, admin).
 
+## Teste de ponta a ponta (local)
+
+Com Docker: `npx supabase start`, `tests/e2e/reset-local.sh`, `.env.local` apontando para `http://127.0.0.1:54321` e `npx vite --port 5173`. Depois `node tests/e2e/run.mjs` percorre loja, login, produtos, pedidos, pagamentos, cobrança, caixa, orçamentos, entregas, fornecedores, precificação e backup.
+
 ## Backups
 
 O plano gratuito do Supabase não guarda backups automáticos acessíveis. Até a exportação pelo Gestor ficar pronta, use **Database > Backups** (planos pagos) ou exporte as tabelas em CSV pelo Table Editor.

@@ -108,3 +108,43 @@ export async function buildOrdersPdf(opts: {
   doc.text(`${store.store_name} · Obrigado pela preferência!`, w / 2, 290, { align: 'center' })
   return doc
 }
+
+/** PDF de orçamento. */
+export async function buildQuotePdf(opts: {
+  quote: import('./types').QuoteV; items: OrderItem[]; customer: Customer; store: StoreSettings
+}): Promise<jsPDF> {
+  const { quote, items, customer, store } = opts
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  const w = doc.internal.pageSize.getWidth()
+  header(doc, store, `ORÇAMENTO Nº ${quote.number}`)
+  let y = 40
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text('Cliente', 14, y)
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text(customer.name, 14, y + 6)
+  if (customer.whatsapp || customer.phone) doc.text(formatPhone(customer.whatsapp || customer.phone), 14, y + 11)
+  doc.text(`Emitido em ${fmtDate(quote.created_at)}`, w - 14, y + 6, { align: 'right' })
+  if (quote.valid_until) doc.text(`Válido até ${fmtDate(quote.valid_until)}`, w - 14, y + 11, { align: 'right' })
+  y += 18
+  const itemsTotal = items.reduce((s, i) => s + Number(i.quantity) * Number(i.unit_price), 0)
+  autoTable(doc, {
+    startY: y, margin: { left: 14, right: 14 },
+    head: [['Produto', 'Descrição', 'Qtd.', 'Valor unit.', 'Subtotal']],
+    body: items.map(i => [i.name, i.description ?? '', String(Number(i.quantity)).replace('.', ','), money(i.unit_price), money(Number(i.quantity) * Number(i.unit_price))]),
+    headStyles: { fillColor: DARK }, styles: { fontSize: 9, cellPadding: 2 },
+    columnStyles: { 2: { halign: 'center', cellWidth: 14 }, 3: { halign: 'right', cellWidth: 26 }, 4: { halign: 'right', cellWidth: 26 } },
+  })
+  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6
+  const rows: [string, string][] = [['Itens', money(itemsTotal)]]
+  if (Number(quote.discount)) rows.push(['Desconto', '- ' + money(quote.discount)])
+  if (Number(quote.shipping)) rows.push(['Frete', money(quote.shipping)])
+  rows.push(['Total', money(quote.total)])
+  for (const [k, v] of rows) {
+    doc.setFont('helvetica', k === 'Total' ? 'bold' : 'normal'); doc.setFontSize(k === 'Total' ? 12 : 10)
+    doc.text(k, w - 50, y, { align: 'right' }); doc.text(v, w - 14, y, { align: 'right' }); y += 6
+  }
+  y += 4; doc.setFont('helvetica', 'normal'); doc.setFontSize(10)
+  if (quote.lead_time) { doc.text(`Prazo estimado: ${quote.lead_time}`, 14, y); y += 6 }
+  if (quote.notes) { const l = doc.splitTextToSize(`Observações: ${quote.notes}`, w - 28); doc.text(l, 14, y); y += l.length * 5 }
+  doc.setTextColor(100, 116, 139); doc.setFontSize(8)
+  doc.text(`${store.store_name} · Orçamento sujeito à confirmação dentro da validade.`, w / 2, 290, { align: 'center' })
+  return doc
+}

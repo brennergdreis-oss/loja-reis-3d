@@ -41,3 +41,20 @@ export interface CashEntry {
   id: string; direction: 'entrada' | 'saida'; category: string; amount: number; occurred_on: string
   description: string | null; payment_id: string | null; supplier_id: string | null; created_at: string
 }
+
+export type QuoteStatus = 'aberto' | 'aprovado' | 'recusado' | 'convertido'
+export interface QuoteV {
+  id: string; number: number; customer_id: string; status: QuoteStatus; lead_time: string | null; valid_until: string | null
+  discount: number; shipping: number; notes: string | null; created_at: string; customer_name: string; customer_whatsapp: string | null; total: number
+}
+export interface Supplier {
+  id: string; name: string; kind: 'filamentos' | 'pecas' | 'equipamentos' | 'embalagens' | 'diversos'
+  contact: string | null; phone: string | null; website: string | null; notes: string | null
+}
+export interface SupplierPrice { id: string; supplier_id: string; item: string; unit: string; price: number; quoted_on: string; notes: string | null }
+export interface PricingCalc {
+  id: string; title: string; product_id: string | null; filament_g: number; filament_price_kg: number; print_hours: number
+  printer_power_w: number; energy_price_kwh: number; printer_price: number; printer_life_hours: number; extra_costs: number
+  margin_pct: number; material_cost: number; energy_cost: number; depreciation_cost: number; total_cost: number
+  suggested_price: number; profit: number; notes: string | null; created_at: string
+}

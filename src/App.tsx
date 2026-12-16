@@ -1,19 +1,28 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import StoreLayout from './store/StoreLayout'
 import Catalog from './store/Catalog'
 import ProductPage from './store/ProductPage'
-import Login from './admin/Login'
-import AdminLayout from './admin/AdminLayout'
-import ProductsAdmin from './admin/ProductsAdmin'
-import CategoriesAdmin from './admin/CategoriesAdmin'
-import SettingsAdmin from './admin/SettingsAdmin'
-import CustomersAdmin from './admin/CustomersAdmin'
-import CustomerDetail from './admin/CustomerDetail'
-import OrdersAdmin from './admin/OrdersAdmin'
-import OrderForm from './admin/OrderForm'
-import OrderDetail from './admin/OrderDetail'
-import Receivables from './admin/Receivables'
-import CashFlow from './admin/CashFlow'
+const Login = lazy(() => import('./admin/Login'))
+const AdminLayout = lazy(() => import('./admin/AdminLayout'))
+const ProductsAdmin = lazy(() => import('./admin/ProductsAdmin'))
+const CategoriesAdmin = lazy(() => import('./admin/CategoriesAdmin'))
+const SettingsAdmin = lazy(() => import('./admin/SettingsAdmin'))
+const CustomersAdmin = lazy(() => import('./admin/CustomersAdmin'))
+const CustomerDetail = lazy(() => import('./admin/CustomerDetail'))
+const OrdersAdmin = lazy(() => import('./admin/OrdersAdmin'))
+const OrderForm = lazy(() => import('./admin/OrderForm'))
+const OrderDetail = lazy(() => import('./admin/OrderDetail'))
+const Receivables = lazy(() => import('./admin/Receivables'))
+const CashFlow = lazy(() => import('./admin/CashFlow'))
+const Dashboard = lazy(() => import('./admin/Dashboard'))
+const QuotesAdmin = lazy(() => import('./admin/QuotesAdmin'))
+const QuoteForm = lazy(() => import('./admin/QuoteForm'))
+const QuoteDetail = lazy(() => import('./admin/QuoteDetail'))
+const Deliveries = lazy(() => import('./admin/Deliveries'))
+const SuppliersAdmin = lazy(() => import('./admin/SuppliersAdmin'))
+const Pricing = lazy(() => import('./admin/Pricing'))
+const Backup = lazy(() => import('./admin/Backup'))
 import { AuthProvider } from './lib/auth'
 import { ToastProvider } from './components/Toast'
 import { supabaseConfigured } from './lib/supabase'
@@ -27,6 +36,7 @@ export default function App() {
     <ToastProvider>
       <AuthProvider>
         <BrowserRouter>
+          <Suspense fallback={<div className="center-screen">Carregando...</div>}>
           <Routes>
             <Route element={<StoreLayout />}>
               <Route index element={<Catalog />} />
@@ -34,7 +44,16 @@ export default function App() {
             </Route>
             <Route path="gestor/login" element={<Login />} />
             <Route path="gestor" element={<AdminLayout />}>
-              <Route index element={<Navigate to="pedidos" replace />} />
+              <Route index element={<Navigate to="dashboard" replace />} />
+              <Route path="dashboard" element={<Dashboard />} />
+              <Route path="orcamentos" element={<QuotesAdmin />} />
+              <Route path="orcamentos/novo" element={<QuoteForm />} />
+              <Route path="orcamentos/:id" element={<QuoteDetail />} />
+              <Route path="orcamentos/:id/editar" element={<QuoteForm />} />
+              <Route path="entregas" element={<Deliveries />} />
+              <Route path="fornecedores" element={<SuppliersAdmin />} />
+              <Route path="precificacao" element={<Pricing />} />
+              <Route path="backup" element={<Backup />} />
               <Route path="pedidos" element={<OrdersAdmin />} />
               <Route path="pedidos/novo" element={<OrderForm />} />
               <Route path="pedidos/:id" element={<OrderDetail />} />
@@ -49,6 +68,7 @@ export default function App() {
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>
         </BrowserRouter>
       </AuthProvider>
     </ToastProvider>

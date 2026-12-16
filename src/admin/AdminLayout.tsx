@@ -6,13 +6,19 @@ import { Logo } from '../components/Logo'
 
 // Apenas módulos já implementados aparecem aqui (sem botões decorativos).
 const NAV = [
-  { to: '/gestor/pedidos', label: 'Pedidos' },
-  { to: '/gestor/clientes', label: 'Clientes' },
-  { to: '/gestor/recebimentos', label: 'Recebimentos' },
-  { to: '/gestor/caixa', label: 'Fluxo de caixa' },
+  { to: '/gestor/dashboard', label: 'Dashboard' },
+  { to: '/gestor/precificacao', label: 'Precificação' },
   { to: '/gestor/produtos', label: 'Produtos' },
   { to: '/gestor/categorias', label: 'Categorias' },
+  { to: '/gestor/pedidos', label: 'Pedidos' },
+  { to: '/gestor/clientes', label: 'Clientes' },
+  { to: '/gestor/orcamentos', label: 'Orçamentos' },
+  { to: '/gestor/entregas', label: 'Entregas' },
+  { to: '/gestor/recebimentos', label: 'Recebimentos' },
+  { to: '/gestor/caixa', label: 'Fluxo de caixa' },
+  { to: '/gestor/fornecedores', label: 'Fornecedores' },
   { to: '/gestor/configuracoes', label: 'Configurações' },
+  { to: '/gestor/backup', label: 'Backup' },
 ]
 
 export default function AdminLayout() {

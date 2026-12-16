@@ -19,7 +19,6 @@ export default function OrderDetail() {
   const [payments, setPayments] = useState<Payment[]>([])
   const [events, setEvents] = useState<OrderEvent[]>([])
   const [dialog, setDialog] = useState<null | 'payment' | 'mark_paid'>(null)
-  const [justConcluded, setJustConcluded] = useState(false)
   const [busy, setBusy] = useState(false)
 
   async function load() {
@@ -51,7 +50,6 @@ export default function OrderDetail() {
     setBusy(false)
     if (error) return toast(friendlyError(error), 'error')
     toast(`Status alterado para ${STATUS[s].label}.`)
-    setJustConcluded(s === 'concluido')
     load()
   }
 
@@ -101,7 +99,7 @@ export default function OrderDetail() {
         </div>
       </div>
 
-      {(justConcluded || o.status === 'concluido') && (
+      {o.status === 'concluido' && (
         <div className="panel highlight">
           <strong>Pedido concluído.</strong> Avise o cliente que está pronto{balance > 0 ? ` e informe o saldo de ${money(balance)}` : ''}.
           <div className="row-actions wrap" style={{ marginTop: 10 }}>
