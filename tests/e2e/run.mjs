@@ -38,10 +38,14 @@ await shot('01-dashboard-vazio')
 
 // ---------- Categorias
 await page.getByRole('link', { name: 'Categorias' }).click()
+await page.getByText('Nenhuma categoria ainda').waitFor()
 for (const c of ['Decoração', 'Chaveiros']) {
   await page.getByPlaceholder('Nova categoria').fill(c)
+  await page.getByRole('button', { name: 'Adicionar' }).waitFor()
   await page.getByRole('button', { name: 'Adicionar' }).click()
   await toast('Categoria criada')
+  await page.locator('.admin-row', { hasText: c }).waitFor()
+  for (let i = 0; i < 30 && await page.getByPlaceholder('Nova categoria').inputValue() !== ''; i++) await page.waitForTimeout(100)
 }
 await page.getByPlaceholder('Nova categoria').fill('decoração')
 await page.getByRole('button', { name: 'Adicionar' }).click()

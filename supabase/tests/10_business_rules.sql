@@ -94,8 +94,8 @@ reset role;
 set role anon;
 select set_config('request.jwt.claim.sub','', false);
 select pg_temp.ok((select count(*) from products)=2, 'visitante vê produtos publicados');
-select pg_temp.ok((select count(*) from customers)=0, 'visitante não vê clientes');
-select pg_temp.ok((select count(*) from business_settings)=0, 'visitante não vê dados PIX/custos');
+select pg_temp.fails($$select * from customers$$, 'visitante não vê clientes');
+select pg_temp.fails($$select * from business_settings$$, 'visitante não vê dados PIX/custos');
 select pg_temp.fails($$insert into products (name, price) values ('hack', 1)$$, 'visitante não cria produto');
 select pg_temp.fails($$select pay_orders(array[gen_random_uuid()], 1)$$, 'visitante não registra pagamento');
 

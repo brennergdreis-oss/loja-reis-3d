@@ -2,7 +2,7 @@
 
 Plataforma da **Reis Impressão 3D**: loja virtual pública + **Gestor** (painel administrativo) usando o mesmo banco de dados.
 
-- Frontend: React + TypeScript (Vite), hospedado na Vercel.
+- Frontend: React + TypeScript (Vite), hospedado no Cloudflare Pages (reis3d.com.br).
 - Banco, login e fotos: Supabase (PostgreSQL + Auth + Storage).
 - Regras financeiras (totais, saldos, pagamentos, fluxo de caixa) ficam **no banco**, com gatilhos e testes.
 
@@ -17,12 +17,12 @@ Plataforma da **Reis Impressão 3D**: loja virtual pública + **Gestor** (painel
 
 ## Configuração do Supabase
 
-1. Em **SQL Editor**, rode o conteúdo de `supabase/migrations/0001_init.sql`.
+1. Em **SQL Editor**, rode os arquivos de `supabase/migrations/` em ordem.
 2. Em **Authentication > Sign In / Providers**, desative *Allow new users to sign up*.
 3. Em **Authentication > Users > Add user**, crie o usuário do administrador (e-mail e senha, marque *Auto Confirm*).
 4. Entre em `/gestor/login` com esse usuário. O **primeiro** login vira administrador automaticamente.
 
-## Variáveis de ambiente (Vercel e `.env.local`)
+## Variáveis de ambiente (build no Cloudflare Pages e `.env.local`)
 
 ```
 VITE_SUPABASE_URL=https://SEU-PROJETO.supabase.co

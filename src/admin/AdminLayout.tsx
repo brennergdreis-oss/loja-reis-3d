@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { NavLink, Navigate, Outlet } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
@@ -46,7 +46,7 @@ export default function AdminLayout() {
           <button className="menu-btn" aria-label="Abrir menu" onClick={() => setOpen(true)}>☰</button>
           <strong>Gestor Reis 3D</strong>
         </header>
-        <div className="admin-content"><Outlet /></div>
+        <div className="admin-content"><Suspense fallback={<p className="muted">Carregando...</p>}><Outlet /></Suspense></div>
       </div>
     </div>
   )
