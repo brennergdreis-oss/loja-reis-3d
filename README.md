@@ -31,6 +31,17 @@ VITE_SUPABASE_ANON_KEY=chave anon/publishable
 
 A chave anon é pública por natureza; a segurança vem das regras RLS do banco. **Nunca** coloque a chave `service_role` no frontend.
 
+## Publicação (Cloudflare Pages)
+
+Projeto `loja-reis-3d` no Cloudflare Pages, domínio reis3d.com.br. Para publicar uma nova versão:
+
+```
+npm run build
+CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npx wrangler pages deploy dist --project-name loja-reis-3d --branch main
+```
+
+`.env.production` guarda a URL e a chave publishable do Supabase (valores públicos).
+
 ## Desenvolvimento
 
 ```
