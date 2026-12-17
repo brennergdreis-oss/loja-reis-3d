@@ -5,7 +5,7 @@ export interface Product {
   makerworld_url: string | null; image_path: string | null; created_at: string; updated_at: string
 }
 export interface StoreSettings {
-  id: number; store_name: string; company_name: string; whatsapp: string; instagram: string; tagline: string | null
+  id: number; store_name: string; company_name: string; whatsapp: string; instagram: string; tagline: string | null; show_instagram?: boolean
 }
 export interface BusinessSettings {
   id: number; pix_key: string | null; pix_holder: string; pix_bank: string; pix_city: string

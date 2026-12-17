@@ -5,6 +5,7 @@ import type { Category, Product } from '../lib/types'
 import { money, normalizeSearch } from '../lib/format'
 import { ProductImage } from '../components/ProductImage'
 import { useStoreSettings } from '../lib/useStoreSettings'
+import InstagramStrip from './InstagramStrip'
 
 export default function Catalog() {
   const s = useStoreSettings()
@@ -83,6 +84,7 @@ export default function Catalog() {
           </Link>
         ))}
       </div>
+      {s.show_instagram !== false && <InstagramStrip handle={s.instagram} />}
     </>
   )
 }

@@ -5,6 +5,7 @@ import { money, normalizeSearch, parseNumber } from '../lib/format'
 import { compressImage } from '../lib/images'
 import { ProductImage } from '../components/ProductImage'
 import { useToast } from '../components/Toast'
+import InstagramPublish from './InstagramPublish'
 
 type Draft = {
   id?: string; name: string; description: string; price: string; category_id: string
@@ -18,6 +19,7 @@ export default function ProductsAdmin() {
   const [categories, setCategories] = useState<Category[]>([])
   const [q, setQ] = useState('')
   const [editing, setEditing] = useState<Draft | null>(null)
+  const [igProduct, setIgProduct] = useState<Product | null>(null)
 
   async function load() {
     const [p, c] = await Promise.all([
@@ -76,11 +78,13 @@ export default function ProductsAdmin() {
                 category_id: p.category_id ?? '', available: p.available, published: p.published,
                 makerworld_url: p.makerworld_url ?? '', image_path: p.image_path,
               })}>Editar</button>
+              <button className="btn btn-outline" disabled={!p.image_path} title={p.image_path ? 'Publicar no Instagram' : 'Adicione uma foto para publicar'} onClick={() => setIgProduct(p)}>Instagram</button>
               <button className="btn btn-danger-outline" onClick={() => remove(p)}>Excluir</button>
             </div>
           </div>
         ))}
       </div>
+      {igProduct && <InstagramPublish product={igProduct} onClose={() => setIgProduct(null)} />}
       {editing && <ProductForm draft={editing} categories={categories} onClose={() => setEditing(null)}
         onSaved={() => { setEditing(null); load() }} />}
     </section>
@@ -114,8 +118,8 @@ function ProductForm({ draft, categories, onClose, onSaved }: {
       let uploaded: string | null = null
       if (file) {
         const blob = await compressImage(file)
-        uploaded = `produtos/${crypto.randomUUID()}.webp`
-        const up = await supabase.storage.from(IMAGE_BUCKET).upload(uploaded, blob, { contentType: 'image/webp', cacheControl: '31536000' })
+        uploaded = `produtos/${crypto.randomUUID()}.jpg`
+        const up = await supabase.storage.from(IMAGE_BUCKET).upload(uploaded, blob, { contentType: 'image/jpeg', cacheControl: '31536000' })
         if (up.error) throw up.error
         image_path = uploaded
       }

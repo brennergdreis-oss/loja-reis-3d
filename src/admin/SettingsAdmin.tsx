@@ -4,6 +4,7 @@ import type { BusinessSettings, StoreSettings } from '../lib/types'
 import { parseNumber } from '../lib/format'
 import { useToast } from '../components/Toast'
 import { invalidateStoreSettings } from '../lib/useStoreSettings'
+import InstagramSettings from './InstagramSettings'
 
 type Form = Record<string, string>
 
@@ -33,7 +34,7 @@ export default function SettingsAdmin() {
     ]).then(([s, b]) => {
       if (s.error || b.error) return toast(friendlyError(s.error ?? b.error), 'error')
       const f: Form = {}
-      for (const [k, v] of Object.entries({ ...s.data, ...b.data })) f[k] = v == null ? '' : String(v).replace(NUMERIC.has(k) ? '.' : '\u0000', ',')
+      for (const [k, v] of Object.entries({ ...s.data, ...b.data }).filter(([k]) => k !== 'show_instagram')) f[k] = v == null ? '' : String(v).replace(NUMERIC.has(k) ? '.' : '\u0000', ',')
       setForm(f)
     })
   }, [])
@@ -77,6 +78,7 @@ export default function SettingsAdmin() {
       <fieldset className="panel"><legend>PIX (usado nas cobranças)</legend><div className="form-grid">{PIX_FIELDS.map(field)}</div>
         <p className="muted small">Chave de telefone no formato +55DDDNÚMERO, por exemplo +5531999999999.</p></fieldset>
       <fieldset className="panel"><legend>Custos padrão da precificação</legend><div className="form-grid">{COST_FIELDS.map(field)}</div></fieldset>
+      <InstagramSettings />
     </form>
   )
 }

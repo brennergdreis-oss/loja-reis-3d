@@ -6,6 +6,7 @@ import { money } from '../lib/format'
 import { fmtDate, today } from '../lib/labels'
 import { StatusBadge } from '../components/StatusBadge'
 import { useToast } from '../components/Toast'
+import { igAutoSync } from '../lib/instagram'
 
 export default function Dashboard() {
   const toast = useToast()
@@ -15,6 +16,7 @@ export default function Dashboard() {
   const [openQuotes, setOpenQuotes] = useState(0)
   const monthStart = today().slice(0, 8) + '01'
 
+  useEffect(() => { igAutoSync() }, [])
   useEffect(() => {
     Promise.all([
       supabase.from('orders_v').select('*').order('created_at', { ascending: false }),

@@ -211,3 +211,15 @@ details summary { cursor: pointer; font-weight: 700; }
 .price-form label { margin: 0; font-size: .8rem; } .price-form .btn { margin-bottom: 1px; }
 @media (max-width: 760px) { .price-form { grid-template-columns: 1fr 1fr; gap: 8px; } .price-form label:first-child { grid-column: 1 / -1; } }
 .sidebar nav { overflow-y: auto; }
+
+/* ===== Instagram ===== */
+.ig-strip { margin-top: 36px; }
+.ig-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.ig-head h2 { margin: 0; }
+.ig-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+@media (min-width: 820px) { .ig-grid { grid-template-columns: repeat(6, 1fr); gap: 10px; } }
+.ig-item { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: 10px; background: #e2e8f0; }
+.ig-item img { width: 100%; height: 100%; object-fit: cover; transition: transform .2s; }
+.ig-item:hover img { transform: scale(1.05); }
+.ig-play { position: absolute; right: 8px; top: 6px; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; word-break: break-all; }
