@@ -9,6 +9,7 @@ export default function InstagramSettings() {
   const toast = useToast()
   const [st, setSt] = useState<IgStatus | null>(null)
   const [token, setToken] = useState('')
+  const [igId, setIgId] = useState('17841424661600606') // ID da conta @reis.impressao3d mostrado no painel da Meta
   const [show, setShow] = useState(true)
   const [busy, setBusy] = useState(false)
 
@@ -22,7 +23,7 @@ export default function InstagramSettings() {
   async function connect() {
     if (!token.trim()) return
     setBusy(true)
-    const { error } = await supabase.from('instagram_settings').update({ access_token: token.trim(), token_expires_at: null, last_error: null }).eq('id', 1)
+    const { error } = await supabase.from('instagram_settings').update({ access_token: token.trim(), ig_user_id: igId.replace(/\D/g, '') || null, token_expires_at: null, last_error: null }).eq('id', 1)
     if (error) { setBusy(false); return toast(friendlyError(error), 'error') }
     try { const r = await igCall<{ username: string; posts: number }>('sync'); toast(`Instagram @${r.username} conectado. ${r.posts} posts sincronizados.`); setToken('') }
     catch (e) { toast((e as Error).message, 'error') }
@@ -68,7 +69,8 @@ export default function InstagramSettings() {
         </>
       ) : (
         <>
-          <p className="muted small">Cole o token de acesso gerado no app da Meta (API do Instagram com login do Instagram). Ele fica guardado só no banco, visível apenas para administradores.</p>
+          <p className="muted small">Cole o token de acesso gerado no app da Meta. Funciona tanto o token do login do Facebook/usuário do sistema (começa com EAA) quanto o do login do Instagram (começa com IG). Ele fica guardado só no banco, visível apenas para administradores.</p>
+          <label>ID da conta do Instagram (para token EAA)<input inputMode="numeric" value={igId} onChange={e => setIgId(e.target.value)} /></label>
           <div className="inline-form">
             <input type="password" placeholder="Token de acesso do Instagram" value={token} onChange={e => setToken(e.target.value)} autoComplete="off" />
             <button type="button" className="btn btn-primary" disabled={busy || !token.trim()} onClick={connect}>{busy ? 'Conectando...' : 'Conectar'}</button>
