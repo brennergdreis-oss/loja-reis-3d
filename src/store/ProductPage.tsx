@@ -60,9 +60,6 @@ export default function ProductPage() {
             <a className="btn btn-whats btn-lg" href={waLink(s.whatsapp, msg)} target="_blank" rel="noopener">Pedir pelo WhatsApp</a>
             <button className="btn btn-outline btn-lg" onClick={share}>{copied ? 'Link copiado!' : 'Compartilhar'}</button>
           </div>
-          {p.makerworld_url && (
-            <a className="makerworld" href={p.makerworld_url} target="_blank" rel="noopener">Baixar arquivo no MakerWorld ↗</a>
-          )}
         </div>
       </div>
     </article>
