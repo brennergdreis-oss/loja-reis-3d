@@ -19,7 +19,7 @@ export default function ProductsAdmin() {
   const [categories, setCategories] = useState<Category[]>([])
   const [q, setQ] = useState('')
   const [editing, setEditing] = useState<Draft | null>(null)
-  const [igProduct, setIgProduct] = useState<Product | null>(null)
+  const [igProduct, setIgProduct] = useState<{ product: Product; mode: 'feed' | 'story' } | null>(null)
 
   async function load() {
     const [p, c] = await Promise.all([
@@ -78,13 +78,14 @@ export default function ProductsAdmin() {
                 category_id: p.category_id ?? '', available: p.available, published: p.published,
                 makerworld_url: p.makerworld_url ?? '', image_path: p.image_path,
               })}>Editar</button>
-              <button className="btn btn-outline" disabled={!p.image_path} title={p.image_path ? 'Publicar no Instagram' : 'Adicione uma foto para publicar'} onClick={() => setIgProduct(p)}>Instagram</button>
+              <button className="btn btn-outline" disabled={!p.image_path} title={p.image_path ? 'Publicar no Instagram' : 'Adicione uma foto para publicar'} onClick={() => setIgProduct({ product: p, mode: 'feed' })}>Instagram</button>
+              <button className="btn btn-outline" disabled={!p.image_path} title={p.image_path ? 'Publicar como Story no Instagram' : 'Adicione uma foto para publicar'} onClick={() => setIgProduct({ product: p, mode: 'story' })}>Story</button>
               <button className="btn btn-danger-outline" onClick={() => remove(p)}>Excluir</button>
             </div>
           </div>
         ))}
       </div>
-      {igProduct && <InstagramPublish product={igProduct} onClose={() => setIgProduct(null)} />}
+      {igProduct && <InstagramPublish product={igProduct.product} mode={igProduct.mode} onClose={() => setIgProduct(null)} />}
       {editing && <ProductForm draft={editing} categories={categories} onClose={() => setEditing(null)}
         onSaved={() => { setEditing(null); load() }} />}
     </section>
