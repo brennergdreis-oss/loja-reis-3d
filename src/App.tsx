@@ -23,6 +23,9 @@ const Deliveries = lazy(() => import('./admin/Deliveries'))
 const SuppliersAdmin = lazy(() => import('./admin/SuppliersAdmin'))
 const Pricing = lazy(() => import('./admin/Pricing'))
 const Backup = lazy(() => import('./admin/Backup'))
+const Atendimento = lazy(() => import('./admin/Atendimento'))
+const Conversa = lazy(() => import('./admin/Conversa'))
+const WhatsAppSettings = lazy(() => import('./admin/WhatsAppSettings'))
 import { AuthProvider } from './lib/auth'
 import { ToastProvider } from './components/Toast'
 import { supabaseConfigured } from './lib/supabase'
@@ -46,6 +49,9 @@ export default function App() {
             <Route path="gestor" element={<AdminLayout />}>
               <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard" element={<Dashboard />} />
+              <Route path="atendimento" element={<Atendimento />} />
+              <Route path="atendimento/configurar" element={<WhatsAppSettings />} />
+              <Route path="atendimento/:id" element={<Conversa />} />
               <Route path="orcamentos" element={<QuotesAdmin />} />
               <Route path="orcamentos/novo" element={<QuoteForm />} />
               <Route path="orcamentos/:id" element={<QuoteDetail />} />

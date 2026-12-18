@@ -1,0 +1,59 @@
+import { supabase } from './supabase'
+
+export type WaStage = 'novo' | 'em_atendimento' | 'orcamento' | 'aguardando_pagamento' | 'concluido' | 'perdido'
+export type WaSource = 'anuncio' | 'instagram' | 'facebook' | 'site' | 'indicacao' | 'direto' | 'outro'
+
+export interface WaConversation {
+  id: string; wa_id: string; profile_name: string | null; customer_id: string | null
+  stage: WaStage; source: WaSource; source_detail: string | null
+  mode: 'robo' | 'humano'; needs_human: boolean; unread: number
+  last_message_at: string; last_customer_at: string | null; last_preview: string | null; notes: string | null
+  created_at: string
+  customers?: { name: string } | null
+}
+export interface WaMessage {
+  id: string; conversation_id: string; direction: 'in' | 'out'; author: 'cliente' | 'robo' | 'humano'
+  type: string; body: string | null; status: string | null; error: string | null; created_at: string
+}
+
+export const STAGES: { key: WaStage; label: string; cls: string }[] = [
+  { key: 'novo', label: 'Novo', cls: 'st-blue' },
+  { key: 'em_atendimento', label: 'Em atendimento', cls: 'st-yellow' },
+  { key: 'orcamento', label: 'Orçamento enviado', cls: 'st-gray' },
+  { key: 'aguardando_pagamento', label: 'Aguardando pagamento', cls: 'st-red' },
+  { key: 'concluido', label: 'Concluído', cls: 'st-green' },
+  { key: 'perdido', label: 'Perdido', cls: 'st-gray' },
+]
+export const STAGE_LABEL = Object.fromEntries(STAGES.map(s => [s.key, s.label])) as Record<WaStage, string>
+
+export const SOURCES: Record<WaSource, string> = {
+  anuncio: 'Anúncio (Meta)', instagram: 'Instagram', facebook: 'Facebook', site: 'Site', indicacao: 'Indicação', direto: 'Direto', outro: 'Outro',
+}
+
+export const convName = (c: WaConversation) => c.customers?.name || c.profile_name || formatWa(c.wa_id)
+
+export function formatWa(wa: string) {
+  const d = wa.startsWith('55') ? wa.slice(2) : wa
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
+  return `+${wa}`
+}
+
+/** Janela de 24h do WhatsApp: só dá para responder de graça (e sem modelo aprovado) dentro dela. */
+export const windowOpen = (c: WaConversation) => !!c.last_customer_at && Date.now() - new Date(c.last_customer_at).getTime() < 24 * 3600_000
+
+export async function waCall<T = Record<string, unknown>>(path: 'send' | 'connect', body: unknown = {}): Promise<T> {
+  const { data } = await supabase.auth.getSession()
+  const token = data.session?.access_token
+  if (!token) throw new Error('Faça login novamente.')
+  let r: Response
+  try {
+    r = await fetch(`/api/whatsapp/${path}`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  } catch { throw new Error('Sem conexão com o servidor.') }
+  const out = await r.json().catch(() => ({ ok: false, error: 'Função do WhatsApp indisponível (só funciona no site publicado).' }))
+  if (!r.ok && !out.steps) throw new Error(out.error || 'Erro na integração com o WhatsApp.')
+  if (!out.ok && !out.steps) throw new Error(out.error || 'Erro na integração com o WhatsApp.')
+  return out as T
+}
+
+export const CONV_SELECT = 'id,wa_id,profile_name,customer_id,stage,source,source_detail,mode,needs_human,unread,last_message_at,last_customer_at,last_preview,notes,created_at,customers(name)'

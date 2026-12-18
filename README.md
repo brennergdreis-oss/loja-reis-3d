@@ -15,6 +15,15 @@ Plataforma da **Reis Impressão 3D**: loja virtual pública + **Gestor** (painel
 | `/gestor/login` | Login do administrador |
 | `/gestor/...` | Painel (produtos, categorias, configurações) |
 
+## Atendimento por WhatsApp
+
+Menu **Atendimento** no Gestor: Kanban de clientes por etapa, origem de cada cliente, conversas em tempo quase real e botão para assumir a conversa do robô.
+
+- Webhook da Meta: `/api/whatsapp/webhook` (Pages Function). A assinatura `X-Hub-Signature-256` é conferida **no banco** (`wa_ingest`), com o *app secret* salvo em `whatsapp_settings`; o Cloudflare não guarda segredos.
+- Robô: `functions/_lib/bot.ts` chama a API do Claude (modelo configurável, padrão Claude Haiku 5.5) com o catálogo e as informações da loja, e passa para humano quando o cliente quer fechar, pede algo personalizado ou pergunta algo fora das informações cadastradas.
+- Respostas manuais: `/api/whatsapp/send` (só admin, dentro da janela de 24h do WhatsApp).
+- Configuração e ligação na Meta (registro do número, inscrição do app e webhook): `/gestor/atendimento/configurar` → `/api/whatsapp/connect`.
+
 ## Configuração do Supabase
 
 1. Em **SQL Editor**, rode os arquivos de `supabase/migrations/` em ordem.
