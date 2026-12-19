@@ -13,6 +13,8 @@ export default function ProductPage() {
   const [cat, setCat] = useState<Category | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [choice, setChoice] = useState('')
+  const [needChoice, setNeedChoice] = useState(false)
 
   useEffect(() => {
     supabase.from('products').select('*').eq('slug', slug ?? '').eq('published', true).maybeSingle()
@@ -33,7 +35,9 @@ export default function ProductPage() {
   if (p === null) return <div className="empty"><p>Produto não encontrado.</p><Link to="/" className="btn">Ver catálogo</Link></div>
 
   const url = window.location.href
-  const msg = `Olá! Tenho interesse no produto "${p.name}" (${money(p.price)}).\n${url}`
+  const options = p.option_values ?? []
+  const label = p.option_label || 'Opção'
+  const msg = `Olá! Tenho interesse no produto "${p.name}" (${money(p.price)}).${choice ? `\n${label}: ${choice}` : ''}\n${url}`
 
   async function share() {
     const data = { title: p!.name, text: `${p!.name} - ${money(p!.price)} | ${s.store_name}`, url }
@@ -56,8 +60,18 @@ export default function ProductPage() {
           <div className="price big">{money(p.price)}</div>
           <span className={`badge ${p.available ? 'badge-green' : 'badge-muted'}`}>{p.available ? 'Disponível' : 'Sob encomenda'}</span>
           {p.description && <p className="description">{p.description}</p>}
+          {options.length > 0 && (
+            <label className="option-pick">Escolha o {label.toLowerCase()} *
+              <select value={choice} aria-invalid={needChoice && !choice} onChange={e => { setChoice(e.target.value); setNeedChoice(false) }}>
+                <option value="">Selecione...</option>
+                {options.map(o => <option key={o} value={o}>{o}</option>)}
+              </select>
+              {needChoice && !choice && <span className="field-error">Escolha o {label.toLowerCase()} para fazer o pedido.</span>}
+            </label>
+          )}
           <div className="actions">
-            <a className="btn btn-whats btn-lg" href={waLink(s.whatsapp, msg)} target="_blank" rel="noopener">Pedir pelo WhatsApp</a>
+            <a className="btn btn-whats btn-lg" href={waLink(s.whatsapp, msg)} target="_blank" rel="noopener"
+              onClick={e => { if (options.length > 0 && !choice) { e.preventDefault(); setNeedChoice(true) } }}>Pedir pelo WhatsApp</a>
             <button className="btn btn-outline btn-lg" onClick={share}>{copied ? 'Link copiado!' : 'Compartilhar'}</button>
           </div>
           {p.makerworld_url && (

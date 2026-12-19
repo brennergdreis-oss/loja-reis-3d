@@ -3,6 +3,8 @@ export interface Product {
   id: string; name: string; slug: string; description: string | null; price: number
   category_id: string | null; available: boolean; published: boolean
   makerworld_url: string | null; image_path: string | null; created_at: string; updated_at: string
+  /** escolha do cliente (ex.: "Clube"); vazio = produto sem escolha */
+  option_label?: string | null; option_values?: string[] | null
 }
 export interface StoreSettings {
   id: number; store_name: string; company_name: string; whatsapp: string; instagram: string; tagline: string | null; show_instagram?: boolean

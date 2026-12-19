@@ -18,13 +18,25 @@ export function ItemsEditor({ items, products, onChange }: { items: ItemDraft[];
           <label className="item-product">Produto
             <select value={it.product_id} onChange={e => {
               const p = products.find(x => x.id === e.target.value)
-              set(idx, p ? { product_id: p.id, name: p.name, description: p.description ?? '', unit_price: String(p.price).replace('.', ',') } : { product_id: '' })
+              set(idx, p ? { product_id: p.id, name: p.name, description: p.option_values?.length ? '' : (p.description ?? ''), unit_price: String(p.price).replace('.', ',') } : { product_id: '' })
             }}>
               <option value="">Item avulso / personalizado</option>
               {products.map(p => <option key={p.id} value={p.id}>{p.name} ({money(p.price)})</option>)}
             </select>
           </label>
           <label className="item-name">Nome do item *<input required value={it.name} onChange={e => set(idx, { name: e.target.value })} /></label>
+          {(() => {
+            const p = products.find(x => x.id === it.product_id)
+            const opts = p?.option_values ?? []
+            if (!p || !opts.length) return null
+            const prefix = `${p.option_label || 'Opção'}: `
+            const current = it.description.startsWith(prefix) ? it.description.slice(prefix.length) : ''
+            return <label className="item-desc">{p.option_label || 'Opção'}
+              <select value={opts.includes(current) ? current : ''} onChange={e => set(idx, { description: e.target.value ? prefix + e.target.value : '' })}>
+                <option value="">Escolha...</option>
+                {opts.map(o => <option key={o} value={o}>{o}</option>)}
+              </select></label>
+          })()}
           <label className="item-desc">Descrição<input value={it.description} onChange={e => set(idx, { description: e.target.value })} /></label>
           <label className="item-qty">Qtd.<input required inputMode="decimal" value={it.quantity} onChange={e => set(idx, { quantity: e.target.value })} /></label>
           <label className="item-price">Valor unit. (R$)<input required inputMode="decimal" value={it.unit_price} onChange={e => set(idx, { unit_price: e.target.value })} placeholder="0,00" /></label>

@@ -13,8 +13,9 @@ type Draft = {
   available: boolean; published: boolean; makerworld_url: string; image_path: string | null
   filaments: { filament_id: string; grams: string }[]
   parts: { id?: string; name: string; filament_id: string }[]
+  option_label: string; option_values: string
 }
-const empty: Draft = { name: '', description: '', price: '', category_id: '', available: true, published: true, makerworld_url: '', image_path: null, filaments: [], parts: [] }
+const empty: Draft = { name: '', description: '', price: '', category_id: '', available: true, published: true, makerworld_url: '', image_path: null, filaments: [], parts: [], option_label: '', option_values: '' }
 
 export default function ProductsAdmin() {
   const toast = useToast()
@@ -94,6 +95,7 @@ export default function ProductsAdmin() {
                   {p.available ? 'Disponível' : 'Sob encomenda'}</button>
                 <button className={`tag ${p.published ? 'tag-blue' : 'tag-muted'}`} onClick={() => quickToggle(p, 'published')} title="Mostrar/ocultar na loja">
                   {p.published ? 'Na loja' : 'Oculto'}</button>
+                {(p.option_values?.length ?? 0) > 0 && <span className="tag tag-blue" style={{ cursor: 'default' }} title={p.option_values!.join(', ')}>{p.option_values!.length} opções de {(p.option_label ?? '').toLowerCase()}</span>}
                 {(() => {
                   const n = parts.filter(x => x.product_id === p.id).length
                   return n > 0 ? <span className="tag tag-blue" style={{ cursor: 'default' }} title={parts.filter(x => x.product_id === p.id).map(x => x.name).join(', ')}>{n} partes</span> : null
@@ -112,6 +114,7 @@ export default function ProductsAdmin() {
                 makerworld_url: p.makerworld_url ?? '', image_path: p.image_path,
                 filaments: recipes.filter(r => r.product_id === p.id).map(r => ({ filament_id: r.filament_id, grams: String(r.grams).replace('.', ',') })),
                 parts: parts.filter(x => x.product_id === p.id).map(x => ({ id: x.id, name: x.name, filament_id: x.filament_id ?? '' })),
+                option_label: p.option_label ?? '', option_values: (p.option_values ?? []).join('\n'),
               })}>Editar</button>
               <button className="btn btn-outline" disabled={!p.image_path} title={p.image_path ? 'Publicar no Instagram' : 'Adicione uma foto para publicar'} onClick={() => setIgProduct({ product: p, mode: 'feed' })}>Instagram</button>
               <button className="btn btn-outline" disabled={!p.image_path} title={p.image_path ? 'Publicar como Story no Instagram' : 'Adicione uma foto para publicar'} onClick={() => setIgProduct({ product: p, mode: 'story' })}>Story</button>
@@ -154,6 +157,10 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
     const prt = d.parts.map(x => ({ ...x, name: x.name.trim() }))
     if (prt.some(x => !x.name)) return setError('Dê um nome para cada parte (ex.: Parte branca) ou remova a linha vazia.')
     if (prt.length === 1) return setError('Com uma parte só, o produto é peça inteira: remova a linha ou acrescente as outras partes.')
+    const optValues = [...new Set(d.option_values.split('\n').map(x => x.trim()).filter(Boolean))]
+    const optLabel = d.option_label.trim()
+    if (optValues.length && !optLabel) return setError('Informe o que o cliente escolhe (ex.: Clube).')
+    if (optLabel && !optValues.length) return setError(`Escreva as opções de ${optLabel.toLowerCase()}, uma por linha, ou apague o campo "O cliente escolhe".`)
     setBusy(true)
     try {
       let image_path = removePhoto ? null : d.image_path
@@ -169,6 +176,7 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
         name: d.name.trim(), description: d.description.trim() || null, price: Math.round(price * 100) / 100,
         category_id: d.category_id || null, available: d.available, published: d.published,
         makerworld_url: mw || null, image_path,
+        option_label: optValues.length ? optLabel : null, option_values: optValues,
       }
       const res = d.id
         ? await supabase.from('products').update(row).eq('id', d.id).select('id').single()
@@ -245,6 +253,12 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
           </label>
         </div>
         <label>Link do MakerWorld (opcional)<input type="url" placeholder="https://makerworld.com/..." value={d.makerworld_url} onChange={e => set('makerworld_url', e.target.value)} /></label>
+        <fieldset className="panel">
+          <legend>Escolha do cliente (opcional)</legend>
+          <p className="muted small" style={{ marginTop: 0 }}>Para um produto com várias versões e uma foto só (ex.: Caneca personalizada de clubes). Na loja, o cliente escolhe uma opção antes de pedir, e ela vai escrita na mensagem do WhatsApp.</p>
+          <label>O cliente escolhe<input placeholder="Ex.: Clube" value={d.option_label} onChange={e => set('option_label', e.target.value)} /></label>
+          <label>Opções (uma por linha)<textarea rows={5} placeholder={'Ex.:\nCruzeiro\nAtlético'} value={d.option_values} onChange={e => set('option_values', e.target.value)} /></label>
+        </fieldset>
         <fieldset className="panel">
           <legend>Filamento por unidade</legend>
           {filaments.length === 0 ? <p className="muted small">Cadastre os filamentos no menu Filamentos para montar a ficha deste produto.</p> : <>
