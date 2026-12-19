@@ -26,6 +26,7 @@ const Backup = lazy(() => import('./admin/Backup'))
 const Atendimento = lazy(() => import('./admin/Atendimento'))
 const Conversa = lazy(() => import('./admin/Conversa'))
 const WhatsAppSettings = lazy(() => import('./admin/WhatsAppSettings'))
+const Filaments = lazy(() => import('./admin/Filaments'))
 import { AuthProvider } from './lib/auth'
 import { ToastProvider } from './components/Toast'
 import { supabaseConfigured } from './lib/supabase'
@@ -58,6 +59,7 @@ export default function App() {
               <Route path="orcamentos/:id/editar" element={<QuoteForm />} />
               <Route path="entregas" element={<Deliveries />} />
               <Route path="fornecedores" element={<SuppliersAdmin />} />
+              <Route path="filamentos" element={<Filaments />} />
               <Route path="precificacao" element={<Pricing />} />
               <Route path="backup" element={<Backup />} />
               <Route path="pedidos" element={<OrdersAdmin />} />

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase, friendlyError } from '../lib/supabase'
-import type { OrderV } from '../lib/types'
+import type { FilamentV, OrderV } from '../lib/types'
+import { filamentName, fmtGrams } from '../lib/filaments'
 import { money } from '../lib/format'
 import { fmtDate, today } from '../lib/labels'
 import { StatusBadge } from '../components/StatusBadge'
@@ -14,9 +15,14 @@ export default function Dashboard() {
   const [cash, setCash] = useState<{ direction: string; amount: number }[]>([])
   const [products, setProducts] = useState(0)
   const [openQuotes, setOpenQuotes] = useState(0)
+  const [lowFil, setLowFil] = useState<FilamentV[]>([])
   const monthStart = today().slice(0, 8) + '01'
 
   useEffect(() => { igAutoSync() }, [])
+  useEffect(() => {
+    supabase.from('filaments_v').select('*').eq('low', true).order('stock_g')
+      .then(({ data, error }) => { if (!error) setLowFil(data as FilamentV[]) })
+  }, [])
   useEffect(() => {
     Promise.all([
       supabase.from('orders_v').select('*').order('created_at', { ascending: false }),
@@ -44,6 +50,12 @@ export default function Dashboard() {
     <section>
       <div className="page-head"><h1>Dashboard</h1>
         <div className="row-actions"><Link className="btn btn-primary" to="/gestor/pedidos/novo">+ Pedido</Link><Link className="btn btn-outline" to="/gestor/orcamentos/novo">+ Orçamento</Link></div></div>
+      {lowFil.length > 0 && (
+        <Link to="/gestor/filamentos" className="panel warn clickable" style={{ display: 'block' }}>
+          <strong>Lembrete: comprar filamento</strong>
+          <div className="small">{lowFil.map(f => `${filamentName(f)} (resta ${fmtGrams(Math.max(0, Number(f.stock_g)))})`).join(' · ')}</div>
+        </Link>
+      )}
       <div className="cards-4">
         <Link to="/gestor/pedidos?status=aguardando" className="stat clickable"><span>Aguardando</span><strong>{waiting.length}</strong></Link>
         <Link to="/gestor/pedidos?status=em_producao" className="stat clickable st-left-yellow"><span>Em produção</span><strong>{inProd.length}</strong></Link>

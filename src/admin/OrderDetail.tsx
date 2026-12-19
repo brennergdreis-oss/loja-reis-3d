@@ -8,6 +8,7 @@ import { downloadOrdersPdf } from '../lib/data'
 import { StatusBadge } from '../components/StatusBadge'
 import { PaymentDialog } from '../components/PaymentDialog'
 import { useToast } from '../components/Toast'
+import { OrderFilaments } from './OrderFilaments'
 
 export default function OrderDetail() {
   const { id } = useParams()
@@ -148,6 +149,8 @@ export default function OrderDetail() {
           <tr className="total-row"><td colSpan={4} className="r">Total</td><td className="r">{money(o.total)}</td></tr>
         </tbody>
       </table></div>
+
+      <OrderFilaments orderId={o.id} status={o.status} items={items} reloadKey={`${o.status}|${o.updated_at}`} />
 
       <div className="section-head">
         <h2 className="section-title">Pagamentos</h2>

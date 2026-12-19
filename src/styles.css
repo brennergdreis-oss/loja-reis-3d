@@ -251,3 +251,16 @@ code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; word-break: br
 .bubble-error { font-size: .75rem; color: var(--red); }
 .chat-compose { display: flex; gap: 8px; padding: 10px; background: var(--surface); align-items: end; }
 .chat-compose textarea { resize: none; }
+
+/* Filamentos */
+.panel.warn { border-color: #fcd34d; background: var(--yellow-bg); }
+.buy-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
+.buy-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.stock-line { display: flex; align-items: center; gap: 10px; margin: 6px 0 2px; flex-wrap: wrap; }
+.stock-bar { width: 160px; max-width: 50vw; height: 10px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+.stock-bar span { display: block; height: 100%; background: var(--green); }
+.stock-bar span.low { background: var(--red); }
+.nav-badge { background: var(--red); color: #fff; border-radius: 999px; font-size: .72rem; padding: 1px 7px; margin-left: 6px; }
+.fil-rows { display: grid; gap: 8px; }
+.fil-row { display: grid; grid-template-columns: 1fr 110px auto; gap: 8px; align-items: end; }
+@media (max-width: 560px) { .fil-row { grid-template-columns: 1fr 90px auto; } }

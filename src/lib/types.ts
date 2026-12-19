@@ -58,3 +58,15 @@ export interface PricingCalc {
   margin_pct: number; material_cost: number; energy_cost: number; depreciation_cost: number; total_cost: number
   suggested_price: number; profit: number; notes: string | null; created_at: string
 }
+
+export interface Filament {
+  id: string; brand: string; material: string; color: string; spool_g: number; min_g: number
+  active: boolean; notes: string | null; created_at: string
+}
+export interface FilamentV extends Filament { stock_g: number; spools: number; used_30d_g: number; low: boolean }
+export interface FilamentMove {
+  id: string; filament_id: string; kind: 'compra' | 'consumo' | 'ajuste'; grams: number; order_id: string | null
+  auto: boolean; cost: number | null; supplier_id: string | null; cash_entry_id: string | null
+  occurred_on: string; notes: string | null; created_at: string
+}
+export interface ProductFilament { product_id: string; filament_id: string; grams: number }

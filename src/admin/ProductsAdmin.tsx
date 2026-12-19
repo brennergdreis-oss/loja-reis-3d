@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { supabase, friendlyError, IMAGE_BUCKET } from '../lib/supabase'
-import type { Category, Product } from '../lib/types'
+import type { Category, FilamentV, Product, ProductFilament } from '../lib/types'
+import { filamentName, fmtGrams } from '../lib/filaments'
 import { money, normalizeSearch, parseNumber } from '../lib/format'
 import { compressImage } from '../lib/images'
 import { ProductImage } from '../components/ProductImage'
@@ -10,24 +11,32 @@ import InstagramPublish from './InstagramPublish'
 type Draft = {
   id?: string; name: string; description: string; price: string; category_id: string
   available: boolean; published: boolean; makerworld_url: string; image_path: string | null
+  filaments: { filament_id: string; grams: string }[]
 }
-const empty: Draft = { name: '', description: '', price: '', category_id: '', available: true, published: true, makerworld_url: '', image_path: null }
+const empty: Draft = { name: '', description: '', price: '', category_id: '', available: true, published: true, makerworld_url: '', image_path: null, filaments: [] }
 
 export default function ProductsAdmin() {
   const toast = useToast()
   const [products, setProducts] = useState<Product[] | null>(null)
   const [categories, setCategories] = useState<Category[]>([])
+  const [filaments, setFilaments] = useState<FilamentV[]>([])
+  const [recipes, setRecipes] = useState<ProductFilament[]>([])
   const [q, setQ] = useState('')
   const [editing, setEditing] = useState<Draft | null>(null)
   const [igProduct, setIgProduct] = useState<{ product: Product; mode: 'feed' | 'story' } | null>(null)
 
   async function load() {
-    const [p, c] = await Promise.all([
+    const [p, c, f, r] = await Promise.all([
       supabase.from('products').select('*').order('name'),
       supabase.from('categories').select('*').order('sort_order').order('name'),
+      supabase.from('filaments_v').select('*').order('brand').order('material').order('color'),
+      supabase.from('product_filaments').select('*'),
     ])
     if (p.error || c.error) { toast(friendlyError(p.error ?? c.error), 'error'); setProducts([]); return }
     setProducts(p.data as Product[]); setCategories(c.data as Category[])
+    // estoque de filamentos é opcional para a tela de produtos funcionar
+    if (!f.error) setFilaments(f.data as FilamentV[])
+    if (!r.error) setRecipes(r.data as ProductFilament[])
   }
   useEffect(() => { load() }, [])
 
@@ -70,6 +79,11 @@ export default function ProductsAdmin() {
                   {p.available ? 'Disponível' : 'Sob encomenda'}</button>
                 <button className={`tag ${p.published ? 'tag-blue' : 'tag-muted'}`} onClick={() => quickToggle(p, 'published')} title="Mostrar/ocultar na loja">
                   {p.published ? 'Na loja' : 'Oculto'}</button>
+                {filaments.length > 0 && (() => {
+                  const g = recipes.filter(r => r.product_id === p.id).reduce((s, r) => s + Number(r.grams), 0)
+                  return g > 0 ? <span className="tag tag-muted" style={{ cursor: 'default' }}>Filamento: {fmtGrams(g)}/un.</span>
+                    : <span className="tag tag-red" style={{ cursor: 'default' }} title="Edite o produto para informar o filamento usado">Sem ficha de filamento</span>
+                })()}
               </div>
             </div>
             <div className="row-actions">
@@ -77,6 +91,7 @@ export default function ProductsAdmin() {
                 id: p.id, name: p.name, description: p.description ?? '', price: String(p.price).replace('.', ','),
                 category_id: p.category_id ?? '', available: p.available, published: p.published,
                 makerworld_url: p.makerworld_url ?? '', image_path: p.image_path,
+                filaments: recipes.filter(r => r.product_id === p.id).map(r => ({ filament_id: r.filament_id, grams: String(r.grams).replace('.', ',') })),
               })}>Editar</button>
               <button className="btn btn-outline" disabled={!p.image_path} title={p.image_path ? 'Publicar no Instagram' : 'Adicione uma foto para publicar'} onClick={() => setIgProduct({ product: p, mode: 'feed' })}>Instagram</button>
               <button className="btn btn-outline" disabled={!p.image_path} title={p.image_path ? 'Publicar como Story no Instagram' : 'Adicione uma foto para publicar'} onClick={() => setIgProduct({ product: p, mode: 'story' })}>Story</button>
@@ -86,14 +101,14 @@ export default function ProductsAdmin() {
         ))}
       </div>
       {igProduct && <InstagramPublish product={igProduct.product} mode={igProduct.mode} onClose={() => setIgProduct(null)} />}
-      {editing && <ProductForm draft={editing} categories={categories} onClose={() => setEditing(null)}
+      {editing && <ProductForm draft={editing} categories={categories} filaments={filaments} onClose={() => setEditing(null)}
         onSaved={() => { setEditing(null); load() }} />}
     </section>
   )
 }
 
-function ProductForm({ draft, categories, onClose, onSaved }: {
-  draft: Draft; categories: Category[]; onClose: () => void; onSaved: () => void
+function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
+  draft: Draft; categories: Category[]; filaments: FilamentV[]; onClose: () => void; onSaved: () => void
 }) {
   const toast = useToast()
   const [d, setD] = useState<Draft>(draft)
@@ -113,6 +128,9 @@ function ProductForm({ draft, categories, onClose, onSaved }: {
     if (Number.isNaN(price) || price < 0) return setError('Valor de venda inválido.')
     const mw = d.makerworld_url.trim()
     if (mw && !/^https:\/\//i.test(mw)) return setError('O link do MakerWorld deve começar com https://')
+    const fil = d.filaments.filter(x => x.filament_id).map(x => ({ filament_id: x.filament_id, grams: Math.round(parseNumber(x.grams) * 100) / 100 }))
+    if (fil.some(x => !(x.grams > 0))) return setError('Informe os gramas de cada filamento da ficha.')
+    if (new Set(fil.map(x => x.filament_id)).size !== fil.length) return setError('O mesmo filamento aparece duas vezes na ficha. Some os gramas numa linha só.')
     setBusy(true)
     try {
       let image_path = removePhoto ? null : d.image_path
@@ -130,11 +148,22 @@ function ProductForm({ draft, categories, onClose, onSaved }: {
         makerworld_url: mw || null, image_path,
       }
       const res = d.id
-        ? await supabase.from('products').update(row).eq('id', d.id)
-        : await supabase.from('products').insert(row)
+        ? await supabase.from('products').update(row).eq('id', d.id).select('id').single()
+        : await supabase.from('products').insert(row).select('id').single()
       if (res.error) {
         if (uploaded) await supabase.storage.from(IMAGE_BUCKET).remove([uploaded])
         throw res.error
+      }
+      // ficha de filamento (gramas por unidade, usada para baixar o estoque nos pedidos)
+      const productId = res.data.id as string
+      const changed = JSON.stringify(fil) !== JSON.stringify(draft.filaments.map(x => ({ filament_id: x.filament_id, grams: Math.round(parseNumber(x.grams) * 100) / 100 })))
+      if (changed) {
+        const del = await supabase.from('product_filaments').delete().eq('product_id', productId)
+        if (del.error) throw del.error
+        if (fil.length) {
+          const ins = await supabase.from('product_filaments').insert(fil.map(x => ({ ...x, product_id: productId })))
+          if (ins.error) throw ins.error
+        }
       }
       // remove a foto antiga só depois de salvar com sucesso
       if (d.image_path && d.image_path !== image_path) await supabase.storage.from(IMAGE_BUCKET).remove([d.image_path])
@@ -180,6 +209,24 @@ function ProductForm({ draft, categories, onClose, onSaved }: {
           </label>
         </div>
         <label>Link do MakerWorld (opcional)<input type="url" placeholder="https://makerworld.com/..." value={d.makerworld_url} onChange={e => set('makerworld_url', e.target.value)} /></label>
+        <fieldset className="panel">
+          <legend>Filamento por unidade</legend>
+          {filaments.length === 0 ? <p className="muted small">Cadastre os filamentos no menu Filamentos para montar a ficha deste produto.</p> : <>
+            <div className="fil-rows">
+              {d.filaments.map((x, i) => (
+                <div key={i} className="fil-row">
+                  <label>Filamento<select value={x.filament_id} onChange={e => set('filaments', d.filaments.map((y, j) => j === i ? { ...y, filament_id: e.target.value } : y))}>
+                    <option value="">Escolha...</option>
+                    {filaments.filter(f => f.active || f.id === x.filament_id).map(f => <option key={f.id} value={f.id}>{filamentName(f)}</option>)}
+                  </select></label>
+                  <label>Gramas<input inputMode="decimal" value={x.grams} placeholder="0" onChange={e => set('filaments', d.filaments.map((y, j) => j === i ? { ...y, grams: e.target.value } : y))} /></label>
+                  <button type="button" className="btn btn-danger-outline" onClick={() => set('filaments', d.filaments.filter((_, j) => j !== i))}>Remover</button>
+                </div>))}
+            </div>
+            <button type="button" className="btn btn-outline" style={{ marginTop: 8 }} onClick={() => set('filaments', [...d.filaments, { filament_id: '', grams: '' }])}>+ Filamento</button>
+            <p className="muted small">Gramas de cada cor para 1 unidade (veja no Bambu Studio). Quando um pedido com este produto entra em produção, o estoque é baixado automaticamente.</p>
+          </>}
+        </fieldset>
         <div className="checks">
           <label className="check"><input type="checkbox" checked={d.available} onChange={e => set('available', e.target.checked)} /> Disponível a pronta entrega</label>
           <label className="check"><input type="checkbox" checked={d.published} onChange={e => set('published', e.target.checked)} /> Mostrar na loja</label>

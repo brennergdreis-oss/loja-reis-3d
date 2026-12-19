@@ -1,5 +1,5 @@
-import { Suspense, useState } from 'react'
-import { NavLink, Navigate, Outlet } from 'react-router-dom'
+import { Suspense, useEffect, useState } from 'react'
+import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 import { Logo } from '../components/Logo'
@@ -10,6 +10,7 @@ const NAV = [
   { to: '/gestor/atendimento', label: 'Atendimento' },
   { to: '/gestor/precificacao', label: 'Precificação' },
   { to: '/gestor/produtos', label: 'Produtos' },
+  { to: '/gestor/filamentos', label: 'Filamentos' },
   { to: '/gestor/categorias', label: 'Categorias' },
   { to: '/gestor/pedidos', label: 'Pedidos' },
   { to: '/gestor/clientes', label: 'Clientes' },
@@ -25,6 +26,14 @@ const NAV = [
 export default function AdminLayout() {
   const { session, isAdmin, loading } = useAuth()
   const [open, setOpen] = useState(false)
+  const [lowFilaments, setLowFilaments] = useState(0)
+  const location = useLocation()
+  // lembrete de compra: quantos filamentos estão abaixo do mínimo (atualiza a cada troca de tela)
+  useEffect(() => {
+    if (!session || !isAdmin) return
+    supabase.from('filaments_v').select('id', { count: 'exact', head: true }).eq('low', true)
+      .then(({ count, error }) => { if (!error) setLowFilaments(count ?? 0) })
+  }, [session, isAdmin, location.pathname])
   if (loading) return <div className="center-screen">Carregando...</div>
   if (!session || !isAdmin) return <Navigate to="/gestor/login" replace />
 
@@ -33,7 +42,8 @@ export default function AdminLayout() {
       <aside className={`sidebar ${open ? 'open' : ''}`}>
         <div className="sidebar-brand"><Logo size={32} /><strong>Gestor Reis 3D</strong></div>
         <nav onClick={() => setOpen(false)}>
-          {NAV.map(n => <NavLink key={n.to} to={n.to}>{n.label}</NavLink>)}
+          {NAV.map(n => <NavLink key={n.to} to={n.to}>{n.label}
+            {n.to === '/gestor/filamentos' && lowFilaments > 0 && <span className="nav-badge" title="Filamentos para comprar">{lowFilaments}</span>}</NavLink>)}
         </nav>
         <div className="sidebar-footer">
           <a href="/" target="_blank" rel="noopener">Ver loja ↗</a>
@@ -46,6 +56,7 @@ export default function AdminLayout() {
         <header className="admin-topbar">
           <button className="menu-btn" aria-label="Abrir menu" onClick={() => setOpen(true)}>☰</button>
           <strong>Gestor Reis 3D</strong>
+          {lowFilaments > 0 && <NavLink to="/gestor/filamentos" className="nav-badge" title="Filamentos para comprar">comprar filamento: {lowFilaments}</NavLink>}
         </header>
         <div className="admin-content"><Suspense fallback={<p className="muted">Carregando...</p>}><Outlet /></Suspense></div>
       </div>
