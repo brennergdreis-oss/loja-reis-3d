@@ -3,6 +3,8 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import StoreLayout from './store/StoreLayout'
 import Catalog from './store/Catalog'
 import ProductPage from './store/ProductPage'
+import CartPage from './store/CartPage'
+import { CartProvider } from './lib/cart'
 const Login = lazy(() => import('./admin/Login'))
 const AdminLayout = lazy(() => import('./admin/AdminLayout'))
 const ProductsAdmin = lazy(() => import('./admin/ProductsAdmin'))
@@ -44,12 +46,14 @@ export default function App() {
   return (
     <ToastProvider>
       <AuthProvider>
+        <CartProvider>
         <BrowserRouter>
           <Suspense fallback={<div className="center-screen">Carregando...</div>}>
           <Routes>
             <Route element={<StoreLayout />}>
               <Route index element={<Catalog />} />
               <Route path="produto/:slug" element={<ProductPage />} />
+              <Route path="carrinho" element={<CartPage />} />
             </Route>
             <Route path="gestor/login" element={<Login />} />
             <Route path="gestor" element={<AdminLayout />}>
@@ -88,6 +92,7 @@ export default function App() {
           </Routes>
           </Suspense>
         </BrowserRouter>
+        </CartProvider>
       </AuthProvider>
     </ToastProvider>
   )

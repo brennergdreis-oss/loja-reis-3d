@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase, friendlyError } from '../lib/supabase'
 import type { Category, Product } from '../lib/types'
-import { money, waLink } from '../lib/format'
+import { money } from '../lib/format'
 import { ProductImage } from '../components/ProductImage'
 import { useStoreSettings } from '../lib/useStoreSettings'
+import { MAX_QTY, useCart } from '../lib/cart'
 
 export default function ProductPage() {
   const { slug } = useParams()
@@ -16,6 +17,10 @@ export default function ProductPage() {
   const [choice, setChoice] = useState('')
   const [needChoice, setNeedChoice] = useState(false)
   const [note, setNote] = useState('')
+  const [qty, setQty] = useState(1)
+  const [added, setAdded] = useState(false)
+  const cart = useCart()
+  const navigate = useNavigate()
 
   useEffect(() => {
     supabase.from('products').select('*').eq('slug', slug ?? '').eq('published', true).maybeSingle()
@@ -38,7 +43,18 @@ export default function ProductPage() {
   const url = window.location.href
   const options = p.option_values ?? []
   const label = p.option_label || 'Opção'
-  const msg = `Olá! Tenho interesse no produto "${p.name}" (${money(p.price)}).${choice ? `\n${label}: ${choice}` : ''}${p.note_label && note.trim() ? `\n${p.note_label}: ${note.trim()}` : ''}\n${url}`
+
+  /** Põe no carrinho; devolve false se falta a escolha obrigatória. */
+  function addToCart(): boolean {
+    if (options.length > 0 && !choice) { setNeedChoice(true); return false }
+    cart.add({
+      product_id: p!.id, slug: p!.slug, name: p!.name, price: Number(p!.price),
+      image_path: (choice && p!.option_images?.[choice]) || p!.image_path,
+      option_label: options.length ? label : null, option: choice || null,
+      note_label: p!.note_label ?? null, note: p!.note_label ? note : null,
+    }, qty)
+    return true
+  }
 
   async function share() {
     const data = { title: p!.name, text: `${p!.name} - ${money(p!.price)} | ${s.store_name}`, url }
@@ -85,11 +101,25 @@ export default function ProductPage() {
               <input value={note} maxLength={200} placeholder="Escreva aqui" onChange={e => setNote(e.target.value)} />
             </label>
           )}
+          <div className="qty-row">
+            <span>Quantidade</span>
+            <div className="cart-qty">
+              <button type="button" className="qty-btn" aria-label="Diminuir" disabled={qty <= 1} onClick={() => setQty(q => Math.max(1, q - 1))}>−</button>
+              <input type="number" inputMode="numeric" min={1} max={MAX_QTY} value={qty} aria-label="Quantidade"
+                onChange={e => setQty(Math.max(1, Math.min(MAX_QTY, Math.floor(Number(e.target.value)) || 1)))} />
+              <button type="button" className="qty-btn" aria-label="Aumentar" disabled={qty >= MAX_QTY} onClick={() => setQty(q => Math.min(MAX_QTY, q + 1))}>+</button>
+            </div>
+          </div>
           <div className="actions">
-            <a className="btn btn-whats btn-lg" href={waLink(s.whatsapp, msg)} target="_blank" rel="noopener"
-              onClick={e => { if (options.length > 0 && !choice) { e.preventDefault(); setNeedChoice(true) } }}>Pedir pelo WhatsApp</a>
+            <button type="button" className="btn btn-primary btn-lg" onClick={() => { if (addToCart()) { setAdded(true); setQty(1) } }}>Adicionar ao carrinho</button>
+            <button type="button" className="btn btn-whats btn-lg" onClick={() => { if (addToCart()) navigate('/carrinho') }}>Comprar agora</button>
             <button className="btn btn-outline btn-lg" onClick={share}>{copied ? 'Link copiado!' : 'Compartilhar'}</button>
           </div>
+          {added && (
+            <div className="added-note" role="status">
+              Produto adicionado ao carrinho. <Link to="/carrinho">Ver carrinho e finalizar</Link> ou <Link to="/">continuar comprando</Link>.
+            </div>
+          )}
           {p.makerworld_url && (
             <a className="makerworld" href={p.makerworld_url} target="_blank" rel="noopener">Baixar arquivo no MakerWorld ↗</a>
           )}
