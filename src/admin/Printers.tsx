@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { parseNumber } from '../lib/format'
 import { Link } from 'react-router-dom'
 import { supabase, friendlyError } from '../lib/supabase'
-import type { FilamentV, PrintJob, PrintJobLine, PrinterSettings } from '../lib/types'
+import type { FilamentV, OrderPart, PrintJob, PrintJobLine, PrinterSettings } from '../lib/types'
+import { fmtQty } from '../lib/parts'
 import { fmtDate, fmtDateTime } from '../lib/labels'
 import { filamentName, fmtGrams } from '../lib/filaments'
 import { loadPrinterSettings, printerCall } from '../lib/printers'
@@ -29,6 +30,8 @@ export default function Printers() {
   const [busy, setBusy] = useState(false)
   const [connecting, setConnecting] = useState(false)
   const [manual, setManual] = useState(false)
+  const [linked, setLinked] = useState<LinkedPart[]>([])
+  const [linking, setLinking] = useState<PrintJob | null>(null)
 
   async function load() {
     const [st, j, f] = await Promise.all([
@@ -42,7 +45,9 @@ export default function Printers() {
     if (ids.length) {
       const l = await supabase.from('print_job_lines').select('*').in('job_id', ids).order('slot')
       if (!l.error) setLines(l.data as PrintJobLine[])
-    } else setLines([])
+      const lp = await supabase.from('order_parts').select('*, orders(number, customers(name))').in('print_job_id', ids)
+      if (!lp.error) setLinked(lp.data as unknown as LinkedPart[])
+    } else { setLines([]); setLinked([]) }
   }
   useEffect(() => { load() }, [])
 
@@ -179,6 +184,7 @@ export default function Printers() {
                     {' · '}{j.status === 'falhou' && j.source !== 'manual' ? `gastou ~${fmtGrams(j.used_g)} de ${fmtGrams(j.planned_g)}` : fmtGrams(j.status === 'a_confirmar' ? j.planned_g : j.used_g)}
                     {j.source === 'manual' ? ' · registrada à mão' : ''}{j.source === 'fatiador' ? ' · pelo fatiador' : ''}</div>
                 </div>
+                {(j.status === 'imprimindo' || j.status === 'a_confirmar') && <button className="btn btn-outline" onClick={() => setLinking(j)}>Ligar a pedido</button>}
                 {j.source === 'manual' && <button className="btn btn-danger-outline" onClick={() => removeJob(j)}>Excluir</button>}
                 {j.status === 'a_confirmar' && <div className="row-actions wrap">
                   <button className="btn btn-primary" disabled={busy} onClick={() => confirmJob(j, 'concluida')}>Impressa</button>
@@ -186,6 +192,10 @@ export default function Printers() {
                   <button className="btn btn-danger-outline" disabled={busy} onClick={() => confirmJob(j, 'nao_impressa')}>Não imprimi</button>
                 </div>}
               </div>
+              {linked.some(p => p.print_job_id === j.id) && <div className="small job-parts">
+                {linked.filter(p => p.print_job_id === j.id).map(p => (
+                  <Link key={p.id} to={`/gestor/pedidos/${p.order_id}`} className="tag tag-blue">Pedido nº {p.orders?.number} · {p.orders?.customers?.name} · {p.item_name}: {p.name}{Number(p.quantity) > 1 ? ` (${fmtQty(p.job_qty ?? p.quantity)} un.)` : ''}</Link>))}
+              </div>}
               {jl.length > 0 && <div className="print-lines">
                 {jl.map(l => (
                   <div key={l.id} className="print-line">
@@ -202,6 +212,7 @@ export default function Printers() {
       </div>
       {filaments.length === 0 && <p className="muted small">Cadastre seus filamentos em <Link to="/gestor/filamentos">Filamentos</Link> para ligar as cores das impressoras.</p>}
 
+      {linking && <LinkJobDialog job={linking} onClose={() => setLinking(null)} onSaved={msg => { setLinking(null); toast(msg); load() }} />}
       {manual && <ManualPrint filaments={filaments} onClose={() => setManual(false)} onSaved={msg => { setManual(false); toast(msg); load() }} />}
       {connecting && <BambuConnect initialEmail={s?.bambu_email ?? ''} onClose={() => setConnecting(false)} onDone={() => { setConnecting(false); toast('Conta Bambu conectada.'); sync() }} />}
     </section>
@@ -347,6 +358,65 @@ function SlicerPanel({ settings, onChanged }: { settings: PrinterSettings | null
           <button className="btn btn-outline" onClick={() => navigator.clipboard?.writeText(key).then(() => toast('Chave copiada.'))}>Copiar</button>
         </div>
       </div> : <button className="btn btn-outline" disabled={busy} onClick={generate}>{settings?.slicer_key_hash ? 'Gerar chave nova' : 'Gerar chave'}</button>}
+    </div>
+  )
+}
+
+type LinkedPart = OrderPart & { orders: { number: number; customers: { name: string } | null } | null }
+
+/** Diz a qual parte de qual pedido esta impressão pertence (ex.: 3 bases do copo do pedido da Ana Paula). */
+function LinkJobDialog({ job, onClose, onSaved }: { job: PrintJob; onClose: () => void; onSaved: (msg: string) => void }) {
+  const [parts, setParts] = useState<LinkedPart[] | null>(null)
+  const [partId, setPartId] = useState('')
+  const [qty, setQty] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    supabase.from('order_parts').select('*, orders!inner(number, status, customers(name))')
+      .neq('status', 'pronta').in('orders.status', ['aguardando', 'em_producao']).order('order_id').order('position')
+      .then(({ data, error }) => {
+        if (error) { setError(friendlyError(error)); setParts([]); return }
+        const list = (data as unknown as LinkedPart[]).filter(p => !p.print_job_id || p.print_job_id === job.id)
+        list.sort((a, b) => (a.orders?.number ?? 0) - (b.orders?.number ?? 0) || a.position - b.position)
+        setParts(list)
+      })
+  }, [])
+
+  const part = parts?.find(p => p.id === partId)
+  const left = part ? Number(part.quantity) - Number(part.done_qty) : 0
+
+  async function submit(e: FormEvent) {
+    e.preventDefault(); setError(null)
+    if (!part) return setError('Escolha a parte do pedido.')
+    const q = Number(part.quantity) > 1 ? parseNumber(qty) : left
+    if (!(q > 0 && q <= left)) return setError(`Unidades nesta impressão: de 1 a ${fmtQty(left)}.`)
+    setBusy(true)
+    const { error } = await supabase.from('order_parts').update({ print_job_id: job.id, job_qty: q, printer_name: job.printer_name }).eq('id', part.id)
+    setBusy(false)
+    if (error) return setError(friendlyError(error))
+    onSaved(`Ligada ao pedido nº ${part.orders?.number}: ${part.item_name} · ${part.name}. Quando a impressão terminar, a parte fica pronta sozinha.`)
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget && !busy) onClose() }}>
+      <form className="modal narrow" onSubmit={submit}>
+        <h2>Ligar a pedido</h2>
+        <p className="muted small">{job.title || 'Sem nome'} · {job.printer_name ?? 'Impressora'}</p>
+        {!parts ? <p className="muted">Carregando...</p> : parts.length === 0 ? <p className="muted">Nenhuma parte esperando impressão nos pedidos em aberto.</p> : <>
+          <label>Parte do pedido
+            <select value={partId} onChange={e => { setPartId(e.target.value); const p = parts.find(x => x.id === e.target.value); if (p) setQty(fmtQty(Number(p.quantity) - Number(p.done_qty))) }}>
+              <option value="">Escolha...</option>
+              {parts.map(p => <option key={p.id} value={p.id}>nº {p.orders?.number} · {p.orders?.customers?.name} · {p.item_name}: {p.name}{Number(p.quantity) > 1 ? ` (faltam ${fmtQty(Number(p.quantity) - Number(p.done_qty))})` : ''}</option>)}
+            </select></label>
+          {part && Number(part.quantity) > 1 && <label>Unidades nesta impressão<input inputMode="decimal" value={qty} onChange={e => setQty(e.target.value)} /></label>}
+        </>}
+        {error && <div className="alert error">{error}</div>}
+        <div className="modal-actions">
+          <button type="button" className="btn btn-outline" onClick={onClose} disabled={busy}>Cancelar</button>
+          <button className="btn btn-primary" disabled={busy || !part}>{busy ? 'Salvando...' : 'Ligar'}</button>
+        </div>
+      </form>
     </div>
   )
 }

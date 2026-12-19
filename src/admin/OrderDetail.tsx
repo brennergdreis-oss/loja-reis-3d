@@ -9,6 +9,7 @@ import { StatusBadge } from '../components/StatusBadge'
 import { PaymentDialog } from '../components/PaymentDialog'
 import { useToast } from '../components/Toast'
 import { OrderFilaments } from './OrderFilaments'
+import { OrderParts } from './OrderParts'
 
 export default function OrderDetail() {
   const { id } = useParams()
@@ -126,6 +127,9 @@ export default function OrderDetail() {
         </div>
         <p className="muted small">Marcar como “Pago” registra o saldo restante no fluxo de caixa. “Concluído” não altera pagamentos.</p>
       </div>
+
+      <OrderParts orderId={o.id} reloadKey={o.updated_at} onChanged={load}
+        onAllReady={o.status === 'aguardando' || o.status === 'em_producao' ? () => changeStatus('concluido') : undefined} />
 
       <div className="panel">
         <div className="kv"><span>Cliente</span><Link to={`/gestor/clientes/${o.customer_id}`}>{o.customer_name}</Link></div>

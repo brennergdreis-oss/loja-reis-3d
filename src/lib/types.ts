@@ -83,3 +83,13 @@ export interface PrintJob {
   file_name: string | null; possible_duplicate: boolean
 }
 export interface PrintJobLine { id: string; job_id: string; slot: number; material: string; color_hex: string; grams: number; filament_id: string | null }
+
+export interface ProductPart { id: string; product_id: string; position: number; name: string; filament_id: string | null }
+export type PartStatus = 'pendente' | 'imprimindo' | 'pronta'
+export interface OrderPart {
+  id: string; order_id: string; auto: boolean; item_key: string; product_id: string | null; part_id: string | null
+  item_name: string; name: string; filament_id: string | null; position: number; quantity: number; done_qty: number
+  status: PartStatus; printer_name: string | null; print_job_id: string | null; job_qty: number | null
+  started_at: string | null; finished_at: string | null; notes: string | null; updated_at: string
+}
+export interface OrderPartsProgress { order_id: string; parts: number; ready: number; printing: number; multipart: boolean }

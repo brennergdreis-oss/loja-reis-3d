@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { supabase, friendlyError } from '../lib/supabase'
-import type { OrderStatus, OrderV } from '../lib/types'
+import type { OrderPartsProgress, OrderStatus, OrderV } from '../lib/types'
 import { money, normalizeSearch } from '../lib/format'
 import { STATUS, STATUS_ORDER, fmtDate } from '../lib/labels'
 import { StatusBadge } from '../components/StatusBadge'
@@ -13,11 +13,15 @@ export default function OrdersAdmin() {
   const [params, setParams] = useSearchParams()
   const status = (params.get('status') ?? '') as OrderStatus | '' | 'pendentes'
   const [q, setQ] = useState('')
+  const [progress, setProgress] = useState<Record<string, OrderPartsProgress>>({})
 
   useEffect(() => {
     supabase.from('orders_v').select('*').order('number', { ascending: false }).then(({ data, error }) => {
       if (error) { toast(friendlyError(error), 'error'); setOrders([]); return }
       setOrders(data as OrderV[])
+    })
+    supabase.from('order_parts_progress').select('*').then(({ data, error }) => {
+      if (!error) setProgress(Object.fromEntries((data as OrderPartsProgress[]).map(p => [p.order_id, p])))
     })
   }, [])
 
@@ -50,6 +54,12 @@ export default function OrdersAdmin() {
               <strong>nº {o.number} · {o.customer_name}</strong>
               <div className="muted small">{fmtDate(o.created_at)}{o.due_date ? ` · prazo ${fmtDate(o.due_date)}` : ''} · total {money(o.total)}
                 {Number(o.balance) > 0 && <> · <span className="txt-red">saldo {money(o.balance)}</span></>}</div>
+              {(() => {
+                const p = progress[o.id]
+                if (!p || (o.status !== 'aguardando' && o.status !== 'em_producao')) return null
+                if (!p.multipart && !p.printing && p.ready === 0) return null
+                return <div className="small">Produção: <strong>{p.ready} de {p.parts}</strong> {p.parts === 1 ? 'parte pronta' : 'partes prontas'}{p.printing > 0 ? <> · <span className="txt-blue">{p.printing} imprimindo</span></> : ''}</div>
+              })()}
             </div>
             <StatusBadge status={o.status} />
           </Link>

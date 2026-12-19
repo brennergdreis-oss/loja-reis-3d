@@ -46,6 +46,11 @@ Menu **Impressoras**: conecta a conta Bambu Lab (P2S e A1 Mini; e-mail + senha +
 
 A Kobra X não tem leitura automática pela nuvem. O AnycubicSlicerNext grava um `.gcode.3mf` em `%TEMP%\ACGcode3mf` a cada envio, com os gramas por cor em `Metadata/slice_info.config`. `tools/kobra-x/kobra_sync.py` (Python, só biblioteca padrão) lê esses arquivos, guarda cópia em `historico.jsonl` e envia para `submit_slicer_jobs` com uma chave própria (gerada em Gestor > Impressoras; só o hash fica no banco). Os envios chegam como **a confirmar**; no Gestor, Impressa / Falhou (% impresso) / Não imprimi (`confirm_slicer_job`). `instalar.ps1` agenda todo dia às 22h (ou ao ligar o PC).
 
+## Produção por partes
+
+Peças impressas em etapas (ex.: Papai Noel: parte branca, vermelha, preta e cor de pele) têm as **partes de impressão** cadastradas no produto (`product_parts`). Cada pedido ganha sozinho uma linha por parte (`order_parts`, sincronizada pelos itens no fim da transação, mantendo o andamento quando o pedido é editado); produto sem partes vira "Peça inteira", e dá para acrescentar partes avulsas no pedido. Cada parte fica Aguardando / Imprimindo (impressora) / Pronta, com unidades prontas quando a quantidade é maior que 1. Parte que começa leva o pedido de Aguardando para Em produção; Concluído continua manual (o Gestor oferece o botão quando todas ficam prontas). Em Impressoras, "Ligar a pedido" liga uma impressão a uma parte: quando a impressão termina, as unidades entram como prontas; se falha, a parte volta para Aguardando com uma anotação. Tela `/gestor/producao`: o que está imprimindo agora e o andamento de cada pedido em aberto.
+- Migração `0011_partes_producao.sql`. Testes: `supabase/tests/95_partes_producao.sql` e `tests/e2e/partes.mjs`.
+
 ## Configuração do Supabase
 
 1. Em **SQL Editor**, rode os arquivos de `supabase/migrations/` em ordem.

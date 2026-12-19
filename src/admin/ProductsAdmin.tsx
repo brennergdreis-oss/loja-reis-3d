@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { supabase, friendlyError, IMAGE_BUCKET } from '../lib/supabase'
-import type { Category, FilamentV, Product, ProductFilament } from '../lib/types'
+import type { Category, FilamentV, Product, ProductFilament, ProductPart } from '../lib/types'
 import { filamentName, fmtGrams } from '../lib/filaments'
 import { money, normalizeSearch, parseNumber } from '../lib/format'
 import { compressImage } from '../lib/images'
@@ -12,8 +12,9 @@ type Draft = {
   id?: string; name: string; description: string; price: string; category_id: string
   available: boolean; published: boolean; makerworld_url: string; image_path: string | null
   filaments: { filament_id: string; grams: string }[]
+  parts: { id?: string; name: string; filament_id: string }[]
 }
-const empty: Draft = { name: '', description: '', price: '', category_id: '', available: true, published: true, makerworld_url: '', image_path: null, filaments: [] }
+const empty: Draft = { name: '', description: '', price: '', category_id: '', available: true, published: true, makerworld_url: '', image_path: null, filaments: [], parts: [] }
 
 export default function ProductsAdmin() {
   const toast = useToast()
@@ -21,22 +22,25 @@ export default function ProductsAdmin() {
   const [categories, setCategories] = useState<Category[]>([])
   const [filaments, setFilaments] = useState<FilamentV[]>([])
   const [recipes, setRecipes] = useState<ProductFilament[]>([])
+  const [parts, setParts] = useState<ProductPart[]>([])
   const [q, setQ] = useState('')
   const [editing, setEditing] = useState<Draft | null>(null)
   const [igProduct, setIgProduct] = useState<{ product: Product; mode: 'feed' | 'story' } | null>(null)
 
   async function load() {
-    const [p, c, f, r] = await Promise.all([
+    const [p, c, f, r, pp] = await Promise.all([
       supabase.from('products').select('*').order('name'),
       supabase.from('categories').select('*').order('sort_order').order('name'),
       supabase.from('filaments_v').select('*').order('brand').order('material').order('color'),
       supabase.from('product_filaments').select('*'),
+      supabase.from('product_parts').select('*').order('position'),
     ])
     if (p.error || c.error) { toast(friendlyError(p.error ?? c.error), 'error'); setProducts([]); return }
     setProducts(p.data as Product[]); setCategories(c.data as Category[])
     // estoque de filamentos é opcional para a tela de produtos funcionar
     if (!f.error) setFilaments(f.data as FilamentV[])
     if (!r.error) setRecipes(r.data as ProductFilament[])
+    if (!pp.error) setParts(pp.data as ProductPart[])
   }
   useEffect(() => { load() }, [])
 
@@ -79,6 +83,10 @@ export default function ProductsAdmin() {
                   {p.available ? 'Disponível' : 'Sob encomenda'}</button>
                 <button className={`tag ${p.published ? 'tag-blue' : 'tag-muted'}`} onClick={() => quickToggle(p, 'published')} title="Mostrar/ocultar na loja">
                   {p.published ? 'Na loja' : 'Oculto'}</button>
+                {(() => {
+                  const n = parts.filter(x => x.product_id === p.id).length
+                  return n > 0 ? <span className="tag tag-blue" style={{ cursor: 'default' }} title={parts.filter(x => x.product_id === p.id).map(x => x.name).join(', ')}>{n} partes</span> : null
+                })()}
                 {filaments.length > 0 && (() => {
                   const g = recipes.filter(r => r.product_id === p.id).reduce((s, r) => s + Number(r.grams), 0)
                   return g > 0 ? <span className="tag tag-muted" style={{ cursor: 'default' }}>Filamento: {fmtGrams(g)}/un.</span>
@@ -92,6 +100,7 @@ export default function ProductsAdmin() {
                 category_id: p.category_id ?? '', available: p.available, published: p.published,
                 makerworld_url: p.makerworld_url ?? '', image_path: p.image_path,
                 filaments: recipes.filter(r => r.product_id === p.id).map(r => ({ filament_id: r.filament_id, grams: String(r.grams).replace('.', ',') })),
+                parts: parts.filter(x => x.product_id === p.id).map(x => ({ id: x.id, name: x.name, filament_id: x.filament_id ?? '' })),
               })}>Editar</button>
               <button className="btn btn-outline" disabled={!p.image_path} title={p.image_path ? 'Publicar no Instagram' : 'Adicione uma foto para publicar'} onClick={() => setIgProduct({ product: p, mode: 'feed' })}>Instagram</button>
               <button className="btn btn-outline" disabled={!p.image_path} title={p.image_path ? 'Publicar como Story no Instagram' : 'Adicione uma foto para publicar'} onClick={() => setIgProduct({ product: p, mode: 'story' })}>Story</button>
@@ -131,6 +140,9 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
     const fil = d.filaments.filter(x => x.filament_id).map(x => ({ filament_id: x.filament_id, grams: Math.round(parseNumber(x.grams) * 100) / 100 }))
     if (fil.some(x => !(x.grams > 0))) return setError('Informe os gramas de cada filamento da ficha.')
     if (new Set(fil.map(x => x.filament_id)).size !== fil.length) return setError('O mesmo filamento aparece duas vezes na ficha. Some os gramas numa linha só.')
+    const prt = d.parts.map(x => ({ ...x, name: x.name.trim() }))
+    if (prt.some(x => !x.name)) return setError('Dê um nome para cada parte (ex.: Parte branca) ou remova a linha vazia.')
+    if (prt.length === 1) return setError('Com uma parte só, o produto é peça inteira: remova a linha ou acrescente as outras partes.')
     setBusy(true)
     try {
       let image_path = removePhoto ? null : d.image_path
@@ -164,6 +176,19 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
           const ins = await supabase.from('product_filaments').insert(fil.map(x => ({ ...x, product_id: productId })))
           if (ins.error) throw ins.error
         }
+      }
+      // partes de impressão (mantém o id de cada parte para não perder o andamento nos pedidos)
+      const removed = draft.parts.filter(x => x.id && !prt.some(y => y.id === x.id)).map(x => x.id!)
+      if (removed.length) {
+        const del = await supabase.from('product_parts').delete().in('id', removed)
+        if (del.error) throw del.error
+      }
+      for (const [i, x] of prt.entries()) {
+        const row = { product_id: productId, position: i + 1, name: x.name, filament_id: x.filament_id || null }
+        const old = draft.parts.find(y => y.id && y.id === x.id)
+        if (old && old.name.trim() === x.name && old.filament_id === x.filament_id && draft.parts.indexOf(old) === i) continue
+        const r2 = x.id ? await supabase.from('product_parts').update(row).eq('id', x.id) : await supabase.from('product_parts').insert(row)
+        if (r2.error) throw r2.error
       }
       // remove a foto antiga só depois de salvar com sucesso
       if (d.image_path && d.image_path !== image_path) await supabase.storage.from(IMAGE_BUCKET).remove([d.image_path])
@@ -226,6 +251,25 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
             <button type="button" className="btn btn-outline" style={{ marginTop: 8 }} onClick={() => set('filaments', [...d.filaments, { filament_id: '', grams: '' }])}>+ Filamento</button>
             <p className="muted small">Gramas de cada cor para 1 unidade (veja no Bambu Studio). Quando um pedido com este produto entra em produção, o estoque é baixado automaticamente.</p>
           </>}
+        </fieldset>
+        <fieldset className="panel">
+          <legend>Partes de impressão</legend>
+          <p className="muted small" style={{ marginTop: 0 }}>Para peças impressas em etapas (ex.: Papai Noel: parte branca, vermelha, preta e cor de pele). Nos pedidos, cada parte aparece para marcar quando está imprimindo e quando ficou pronta. Deixe vazio se a peça sai inteira de uma vez.</p>
+          <div className="fil-rows">
+            {d.parts.map((x, i) => (
+              <div key={x.id ?? `n${i}`} className="fil-row">
+                <label>Parte {i + 1}<input value={x.name} placeholder="Ex.: Parte branca" onChange={e => set('parts', d.parts.map((y, j) => j === i ? { ...y, name: e.target.value } : y))} /></label>
+                {filaments.length > 0 && <label>Filamento (opcional)<select value={x.filament_id} onChange={e => set('parts', d.parts.map((y, j) => j === i ? { ...y, filament_id: e.target.value } : y))}>
+                  <option value="">—</option>
+                  {filaments.filter(f => f.active || f.id === x.filament_id).map(f => <option key={f.id} value={f.id}>{filamentName(f)}</option>)}
+                </select></label>}
+                <div className="row-actions">
+                  <button type="button" className="btn btn-outline" title="Subir" disabled={i === 0} onClick={() => { const a = [...d.parts]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; set('parts', a) }}>↑</button>
+                  <button type="button" className="btn btn-danger-outline" onClick={() => set('parts', d.parts.filter((_, j) => j !== i))}>Remover</button>
+                </div>
+              </div>))}
+          </div>
+          <button type="button" className="btn btn-outline" style={{ marginTop: 8 }} onClick={() => set('parts', [...d.parts, ...(d.parts.length === 0 ? [{ name: '', filament_id: '' }] : []), { name: '', filament_id: '' }])}>+ Parte</button>
         </fieldset>
         <div className="checks">
           <label className="check"><input type="checkbox" checked={d.available} onChange={e => set('available', e.target.checked)} /> Disponível a pronta entrega</label>

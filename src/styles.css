@@ -267,3 +267,31 @@ code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; word-break: br
 .print-lines { display: grid; gap: 6px; margin-top: 8px; }
 .print-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .swatch { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #cbd5e1; display: inline-block; }
+
+/* Produção por partes */
+.order-parts { margin-bottom: 16px; }
+.parts-progress { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; }
+.parts-progress .bar { flex: 1; max-width: 320px; height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+.parts-progress .bar span { display: block; height: 100%; background: var(--green); transition: width .3s; }
+.parts-group { margin-bottom: 12px; }
+.parts-group-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.parts-group-head .link { margin-left: auto; }
+.parts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.part-card { display: flex; flex-direction: column; gap: 6px; border: 2px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 8px; }
+.part-main { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.part-main:focus-visible { outline: 2px solid var(--dark); outline-offset: 2px; }
+.part-name { font-weight: 700; }
+.part-status { font-size: .8rem; font-weight: 700; }
+.part-info { font-size: .75rem; color: #475569; }
+.part-notes { white-space: pre-line; }
+.part-card.part-pendente { border-color: #cbd5e1; } .part-card.part-pendente .part-status { color: #475569; }
+.part-card.part-imprimindo { border-color: var(--blue); background: var(--blue-bg); } .part-card.part-imprimindo .part-status { color: var(--blue); }
+.part-card.part-pronta { border-color: var(--green); background: var(--green-bg); } .part-card.part-pronta .part-status { color: var(--green); }
+.status-btn.part-pendente { background: #e2e8f0; color: #475569; }
+.status-btn.part-imprimindo { background: var(--blue-bg); color: var(--blue); }
+.status-btn.part-pronta { background: var(--green-bg); color: var(--green); }
+.btn-sm { padding: 4px 10px; font-size: .8rem; }
+.order-parts.compact .parts-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.production-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.job-parts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.txt-blue { color: var(--blue); }
