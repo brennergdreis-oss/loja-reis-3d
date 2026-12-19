@@ -51,6 +51,17 @@ A Kobra X não tem leitura automática pela nuvem. O AnycubicSlicerNext grava um
 Peças impressas em etapas (ex.: Papai Noel: parte branca, vermelha, preta e cor de pele) têm as **partes de impressão** cadastradas no produto (`product_parts`). Cada pedido ganha sozinho uma linha por parte (`order_parts`, sincronizada pelos itens no fim da transação, mantendo o andamento quando o pedido é editado); produto sem partes vira "Peça inteira", e dá para acrescentar partes avulsas no pedido. Cada parte fica Aguardando / Imprimindo (impressora) / Pronta, com unidades prontas quando a quantidade é maior que 1. Parte que começa leva o pedido de Aguardando para Em produção; Concluído continua manual (o Gestor oferece o botão quando todas ficam prontas). Em Impressoras, "Ligar a pedido" liga uma impressão a uma parte: quando a impressão termina, as unidades entram como prontas; se falha, a parte volta para Aguardando com uma anotação. Tela `/gestor/producao`: o que está imprimindo agora e o andamento de cada pedido em aberto.
 - Migração `0011_partes_producao.sql`. Testes: `supabase/tests/95_partes_producao.sql` e `tests/e2e/partes.mjs`.
 
+## Marketplaces (Mercado Livre, Shopee, TikTok Shop)
+
+Menu **Marketplaces**: uma aba por plataforma (e "+ Plataforma" para outras, sem integração).
+
+- **Taxas** (`marketplace_fee_rules`): regras somadas por tipo de anúncio, categoria e faixa de preço (percentual + fixo, teto opcional). Valores iniciais pesquisados em 19/12/2026, editáveis.
+- **Imposto** (`business_settings.sales_tax_pct`): alíquota sobre a venda (ex.: Simples Nacional), usada em todos os cálculos.
+- **Anúncios e preços** (`marketplace_listings` / `marketplace_listings_v`): preço na plataforma, tarifa, imposto, envio, embalagem, custo (último cálculo da Precificação) e lucro; preço sugerido = menor final ,90 que lucra o mesmo que na loja (`marketplace_suggest_price`). O ID do anúncio (ou SKU) liga os pedidos importados ao produto.
+- **Conexão**: app de desenvolvedor de cada plataforma (credenciais em `marketplaces`, só admin). `/api/marketplaces/auth-url` → login na plataforma → `/gestor/marketplaces/retorno` → `/api/marketplaces/connect` troca o código pelo token. `/api/marketplaces/sync` lê os pedidos (ML `/orders/search`, Shopee `get_order_list`/`get_order_detail`, TikTok `order/202309/orders/search`) e grava por `marketplace_ingest_orders`: só pedidos pagos, sem duplicar, comprador vira cliente, pedido entra como Aguardando com envio pela plataforma e vai para a Produção.
+- **Repasse** (`marketplace_mark_received`): registrado à mão; entra a venda e sai a tarifa no fluxo de caixa. Nada vira Pago sozinho.
+- Migração `0012_marketplaces.sql`. Testes: `supabase/tests/97_marketplaces.sql` e `tests/e2e/marketplaces.mjs`.
+
 ## Configuração do Supabase
 
 1. Em **SQL Editor**, rode os arquivos de `supabase/migrations/` em ordem.

@@ -10,7 +10,7 @@ export const STATUS: Record<OrderStatus, { label: string; cls: string }> = {
 export const STATUS_ORDER: OrderStatus[] = ['aguardando', 'em_producao', 'concluido', 'aguardando_pagamento', 'pago']
 
 export const DELIVERY_METHOD: Record<DeliveryMethod, string> = {
-  retira_local: 'Retira no local', correios_sedex: 'Correios (Sedex)', entrega: 'Entrega',
+  retira_local: 'Retira no local', correios_sedex: 'Correios (Sedex)', entrega: 'Entrega', plataforma: 'Envio pela plataforma',
 }
 export const DELIVERY_STATUS: Record<DeliveryStatus, string> = {
   pendente: 'Pendente', a_caminho: 'A caminho', entregue: 'Entregue', retira_local: 'Retira no local', correios_sedex: 'Correios (Sedex)',

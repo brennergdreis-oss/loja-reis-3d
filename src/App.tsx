@@ -29,6 +29,8 @@ const WhatsAppSettings = lazy(() => import('./admin/WhatsAppSettings'))
 const Filaments = lazy(() => import('./admin/Filaments'))
 const Printers = lazy(() => import('./admin/Printers'))
 const Production = lazy(() => import('./admin/Production'))
+const Marketplaces = lazy(() => import('./admin/Marketplaces'))
+const MarketplaceReturn = lazy(() => import('./admin/MarketplaceReturn'))
 import { AuthProvider } from './lib/auth'
 import { ToastProvider } from './components/Toast'
 import { supabaseConfigured } from './lib/supabase'
@@ -64,6 +66,8 @@ export default function App() {
               <Route path="filamentos" element={<Filaments />} />
               <Route path="impressoras" element={<Printers />} />
               <Route path="producao" element={<Production />} />
+              <Route path="marketplaces" element={<Marketplaces />} />
+              <Route path="marketplaces/retorno" element={<MarketplaceReturn />} />
               <Route path="precificacao" element={<Pricing />} />
               <Route path="backup" element={<Backup />} />
               <Route path="pedidos" element={<OrdersAdmin />} />

@@ -20,7 +20,7 @@ export interface Customer {
 export interface CustomerV extends Customer { orders_count: number; orders_total: number; paid_total: number; balance: number }
 
 export type OrderStatus = 'aguardando' | 'em_producao' | 'concluido' | 'aguardando_pagamento' | 'pago'
-export type DeliveryMethod = 'retira_local' | 'correios_sedex' | 'entrega'
+export type DeliveryMethod = 'retira_local' | 'correios_sedex' | 'entrega' | 'plataforma'
 export type DeliveryStatus = 'pendente' | 'a_caminho' | 'entregue' | 'retira_local' | 'correios_sedex'
 
 export interface OrderItem {

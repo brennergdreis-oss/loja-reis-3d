@@ -295,3 +295,8 @@ code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; word-break: br
 .production-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .job-parts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .txt-blue { color: var(--blue); }
+
+/* Marketplaces */
+.mkt-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.mkt-head h2 { margin: 0 0 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tax-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }

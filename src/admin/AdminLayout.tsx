@@ -15,6 +15,7 @@ const NAV = [
   { to: '/gestor/impressoras', label: 'Impressoras' },
   { to: '/gestor/categorias', label: 'Categorias' },
   { to: '/gestor/pedidos', label: 'Pedidos' },
+  { to: '/gestor/marketplaces', label: 'Marketplaces' },
   { to: '/gestor/producao', label: 'Produção' },
   { to: '/gestor/clientes', label: 'Clientes' },
   { to: '/gestor/orcamentos', label: 'Orçamentos' },
