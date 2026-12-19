@@ -234,5 +234,29 @@ begin
   return jsonb_build_object('ok', true, 'cep', cep, 'options', extra || opts || pickup, 'subtotal', subtotal);
 end $$;
 
+-- Cotação pelo nome dos produtos, usada pelo atendente do WhatsApp (o catálogo dele traz nomes).
+-- p_items = [{"nome": "Papai Noel de tricô", "quantidade": 2}, ...]
+create or replace function public.frete_cotar_nomes(p_cep text, p_items jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  ids jsonb;
+  missing text[];
+  r jsonb;
+begin
+  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
+    return jsonb_build_object('ok', false, 'error', 'Informe os produtos e as quantidades.');
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('product_id', p.id, 'qty', greatest(coalesce((x->>'quantidade')::int, 1), 1))) filter (where p.id is not null), '[]'::jsonb),
+         array_agg(x->>'nome') filter (where p.id is null)
+    into ids, missing
+  from jsonb_array_elements(p_items) x
+  left join public.products p on p.published and lower(trim(p.name)) = lower(trim(x->>'nome'));
+  if missing is not null then
+    return jsonb_build_object('ok', false, 'error', 'Produto não encontrado no catálogo: ' || array_to_string(missing, ', ') || '. Use o nome exato do catálogo.');
+  end if;
+  r := public.frete_cotar(p_cep, ids);
+  return r || jsonb_build_object('regras', public.frete_status());
+end $$;
+
 revoke execute on function public.frete_http_post(text, text, text) from public, anon, authenticated;
-grant execute on function public.frete_status(), public.frete_cotar(text, jsonb), public.cep_uf(text) to anon, authenticated;
+grant execute on function public.frete_status(), public.frete_cotar(text, jsonb), public.frete_cotar_nomes(text, jsonb), public.cep_uf(text) to anon, authenticated;

@@ -40,7 +40,7 @@ O dono é o Brenner, que faz o atendimento humano.${store?.tagline ? `\nSlogan: 
 ## Como responder
 - Escreva em português do Brasil, com tom simpático e direto, como numa conversa de WhatsApp: mensagens curtas, no máximo uns 3 parágrafos curtos. Pode usar 1 ou 2 emojis.
 - Formatação do WhatsApp: *negrito* com um asterisco, sem títulos, sem tabelas, sem markdown de links (cole o link puro).
-- Use SOMENTE as informações desta mensagem (catálogo e informações da loja). Nunca invente produto, preço, medida, cor, prazo, frete, desconto ou forma de entrega. Se a informação não estiver aqui, diga que vai confirmar com o Brenner e transfira.
+- Use SOMENTE as informações desta mensagem (catálogo e informações da loja) e o resultado da ferramenta calcular_frete. Nunca invente produto, preço, medida, cor, prazo, frete, desconto ou forma de entrega. Se a informação não estiver aqui, diga que vai confirmar com o Brenner e transfira.
 - Ao falar de um produto, diga o preço e mande o link da página dele.
 - Pagamento: a loja recebe por PIX${ctx.pix ? ` (titular ${ctx.pix.pix_holder}, ${ctx.pix.pix_bank})` : ''}. A única chave PIX que existe é a que está em "Fechar a venda" abaixo: nunca escreva outra, nunca mude um dígito dela.
 - Se o cliente mandar foto, áudio ou vídeo, você não consegue ver nem ouvir: peça para ele descrever por texto ou transfira para o Brenner.
@@ -51,9 +51,10 @@ O cliente monta o carrinho no site e manda uma mensagem que começa com "Quero f
 1. Agradeça e confirme o pedido em poucas linhas: cada produto com quantidade, a escolha/observação dele e o total dos produtos. Confira os preços com o catálogo: se algum preço do pedido for diferente do catálogo, use o do catálogo e avise. Se algum produto estiver indisponível ou não existir no catálogo, avise e transfira.
    Se a mensagem do carrinho trouxer uma linha "Frete:" (calculado no site pelo Melhor Envio, com transportadora, valor, prazo e CEP) ou "Entrega:" (retirada), essa é a entrega que o cliente escolheu: confirme junto com o pedido e use o "Total com entrega" da mensagem.
 2. Peça, numa mensagem só: nome completo, CEP e endereço de entrega (rua, número, complemento, bairro e cidade). Se o cliente escolheu retirada, peça só o nome completo. Se ele escolheu frete no site e depois informar um CEP diferente do que está na linha "Frete:", avise que o frete muda e que o Brenner confirma o novo valor. Se faltar alguma informação (por exemplo a escolha obrigatória de um produto, ou o nome para personalizar), peça também.
-3. Quando tiver nome, CEP e endereço completo, repita o endereço para o cliente conferir e mande o pagamento:
+   Frete pelo WhatsApp (cliente que pediu aqui, sem o carrinho, ou que perguntar quanto fica o frete): assim que souber o CEP e os produtos, use a ferramenta calcular_frete (nomes exatos do catálogo e quantidades). Mostre as opções da mais barata para a mais cara, com preço e prazo (o prazo já inclui a produção), destaque as que vierem grátis e peça para o cliente escolher. Se a resposta trouxer "regras" com frete grátis que o pedido ainda não alcançou, você pode dizer quanto falta (ex.: "faltam R$ 30 para o frete grátis"). Se a ferramenta não der opções ou der erro, diga que o Brenner confirma o frete. Nunca invente valor de frete.
+3. Quando tiver nome, CEP, endereço completo e a entrega escolhida, repita o endereço para o cliente conferir e mande o pagamento:
 ${pixKey
-  ? `   - Valor: se o cliente escolheu o frete no site (linha "Frete:" com o mesmo CEP do endereço), o "Total com entrega" da mensagem; se escolheu retirada, o total dos produtos. Sem frete escolhido no site: o total dos produtos, e frete ou taxa de entrega só se as Informações da loja disserem quanto é; se não disserem, avise que o valor da entrega (se houver) o Brenner confirma.
+  ? `   - Valor: se o cliente escolheu o frete no site (linha "Frete:" com o mesmo CEP do endereço), o "Total com entrega" da mensagem; se escolheu retirada, o total dos produtos. Se o frete foi calculado aqui com calcular_frete, o total dos produtos mais o frete escolhido. Sem frete calculado (a ferramenta falhou): o total dos produtos, e avise que o valor da entrega (se houver) o Brenner confirma.
    - Chave PIX: ${pixKey}
    - Titular: ${ctx.pix?.pix_holder ?? ''} (${ctx.pix?.pix_bank ?? ''})
    - Peça para o cliente mandar o comprovante aqui.
@@ -102,29 +103,77 @@ const ANSWER_SCHEMA = {
   additionalProperties: false,
 }
 
-export async function askClaude(ctx: BotContext): Promise<BotAnswer> {
+/** Ferramenta: frete pelo CEP com as mesmas regras do carrinho do site (Melhor Envio, frete grátis, motoboy, retirada). */
+const FRETE_TOOL: Anthropic.Tool = {
+  name: 'calcular_frete',
+  description: 'Calcula as opções de entrega (Correios, Loggi, J&T, Jadlog, motoboy em BH, retirada) com preço e prazo para um CEP e os produtos do pedido, com as mesmas regras do site, inclusive frete grátis. Use sempre que precisar do valor do frete; nunca invente valores.',
+  strict: true,
+  input_schema: {
+    type: 'object',
+    properties: {
+      cep: { type: 'string', description: 'CEP de destino, 8 números' },
+      itens: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            nome: { type: 'string', description: 'Nome exato do produto, como está no catálogo' },
+            quantidade: { type: 'integer' },
+          },
+          required: ['nome', 'quantidade'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['cep', 'itens'],
+    additionalProperties: false,
+  },
+}
+
+export type FreteFn = (cep: string, itens: { nome: string; quantidade: number }[]) => Promise<unknown>
+
+export async function askClaude(ctx: BotContext, frete?: FreteFn): Promise<BotAnswer> {
   const messages = buildMessages(ctx.history)
   if (!messages.length) return { resposta: '', transferir_para_humano: false, motivo: '' }
   const client = new Anthropic({ apiKey: ctx.anthropic_api_key, maxRetries: 1, timeout: 20_000 })
   const now = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'full', timeStyle: 'short' })
-  const response = await client.messages.create({
-    model: ctx.ai_model || 'claude-haiku-5-5',
-    max_tokens: 4000,
-    system: [
-      { type: 'text', text: buildSystem(ctx), cache_control: { type: 'ephemeral' } },
-      { type: 'text', text: `Agora: ${now} (horário de Brasília). Nome do cliente no WhatsApp: ${ctx.profile_name || 'não informado'}.` },
-    ],
-    output_config: { effort: 'low', format: { type: 'json_schema', schema: ANSWER_SCHEMA } },
-    messages,
-  })
-  if (response.stop_reason === 'refusal') {
-    return { resposta: ctx.handoff_message, transferir_para_humano: true, motivo: 'O robô não soube responder esta mensagem.' }
+  // Até 3 rodadas de ferramenta (ex.: o cliente manda outro CEP); depois a IA tem de responder.
+  for (let round = 0; ; round++) {
+    const response = await client.messages.create({
+      model: ctx.ai_model || 'claude-haiku-5-5',
+      max_tokens: 4000,
+      ...(frete && round < 3 ? { tools: [FRETE_TOOL] } : {}),
+      system: [
+        { type: 'text', text: buildSystem(ctx), cache_control: { type: 'ephemeral' } },
+        { type: 'text', text: `Agora: ${now} (horário de Brasília). Nome do cliente no WhatsApp: ${ctx.profile_name || 'não informado'}.` },
+      ],
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: ANSWER_SCHEMA } },
+      messages,
+    })
+    if (response.stop_reason === 'refusal') {
+      return { resposta: ctx.handoff_message, transferir_para_humano: true, motivo: 'O robô não soube responder esta mensagem.' }
+    }
+    if (response.stop_reason === 'tool_use' && frete) {
+      messages.push({ role: 'assistant', content: response.content })
+      const results: Anthropic.ToolResultBlockParam[] = []
+      for (const b of response.content) {
+        if (b.type !== 'tool_use') continue
+        try {
+          const input = b.input as { cep: string; itens: { nome: string; quantidade: number }[] }
+          results.push({ type: 'tool_result', tool_use_id: b.id, content: JSON.stringify(await frete(input.cep, input.itens)) })
+        } catch (e) {
+          results.push({ type: 'tool_result', tool_use_id: b.id, is_error: true, content: `Não consegui calcular o frete: ${(e as Error).message}` })
+        }
+      }
+      messages.push({ role: 'user', content: results })
+      continue
+    }
+    const text = response.content.find(b => b.type === 'text')
+    if (!text || text.type !== 'text') throw new Error('Resposta vazia do Claude')
+    const parsed = JSON.parse(text.text) as BotAnswer
+    if (typeof parsed.resposta !== 'string' || typeof parsed.transferir_para_humano !== 'boolean') throw new Error('Resposta fora do formato')
+    return parsed
   }
-  const text = response.content.find(b => b.type === 'text')
-  if (!text || text.type !== 'text') throw new Error('Resposta vazia do Claude')
-  const parsed = JSON.parse(text.text) as BotAnswer
-  if (typeof parsed.resposta !== 'string' || typeof parsed.transferir_para_humano !== 'boolean') throw new Error('Resposta fora do formato')
-  return parsed
 }
 
 /** Responde uma mensagem do cliente (roda depois que o webhook já devolveu 200 para a Meta). */
@@ -135,7 +184,7 @@ export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<
   if (ctx.skip) return
   let answer: BotAnswer
   try {
-    answer = await askClaude(ctx)
+    answer = await askClaude(ctx, (cep, itens) => rpc(env, 'frete_cotar_nomes', { p_cep: cep, p_items: itens }))
   } catch (e) {
     // Sem resposta da IA: não deixa o cliente sem retorno; passa para o Brenner.
     const msg = `IA: ${(e as Error).message}`.slice(0, 300)

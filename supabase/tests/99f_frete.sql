@@ -140,3 +140,14 @@ do $$ declare r jsonb; begin
   raise notice 'ok - fora de MG/SP/RJ/ES o frete é cobrado';
 end $$;
 reset role;
+
+-- Cotação pelo nome (atendente do WhatsApp)
+set role anon;
+do $$ declare r jsonb; begin
+  r := public.frete_cotar_nomes('01310100', '[{"nome":"frete CANECA ","quantidade":5}]');
+  if not (r->>'ok')::boolean or (r->'options'->0->>'price')::numeric <> 0 or (r#>>'{regras,free_min}')::numeric <> 200 then raise exception 'FALHOU - cotação pelo nome: %', r; end if;
+  r := public.frete_cotar_nomes('01310100', '[{"nome":"Produto que não existe","quantidade":1}]');
+  if (r->>'ok')::boolean or r->>'error' not like '%não encontrado%' then raise exception 'FALHOU - nome inexistente: %', r; end if;
+  raise notice 'ok - atendente cota o frete pelo nome do produto, com as regras de frete grátis';
+end $$;
+reset role;
