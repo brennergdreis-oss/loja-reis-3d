@@ -70,3 +70,14 @@ export interface FilamentMove {
   occurred_on: string; notes: string | null; created_at: string
 }
 export interface ProductFilament { product_id: string; filament_id: string; grams: number }
+
+export interface PrinterSettings {
+  id: number; stock_source: 'pedidos' | 'impressoras'; count_from: string | null; bambu_email: string | null
+  bambu_connected_at: string | null; last_sync_at: string | null; last_error: string | null
+}
+export interface PrintJob {
+  id: string; source: string; printer_id: string | null; printer_name: string | null; title: string | null
+  status: 'imprimindo' | 'concluida' | 'falhou' | 'outro'; started_at: string | null; ended_at: string | null
+  planned_g: number; used_g: number; cost_seconds: number | null; cover: string | null; ignored: boolean
+}
+export interface PrintJobLine { id: string; job_id: string; slot: number; material: string; color_hex: string; grams: number; filament_id: string | null }

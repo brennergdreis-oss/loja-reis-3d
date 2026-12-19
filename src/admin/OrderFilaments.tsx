@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase, friendlyError } from '../lib/supabase'
-import type { FilamentMove, FilamentV, OrderItem, OrderStatus } from '../lib/types'
+import type { FilamentMove, FilamentV, OrderItem, OrderStatus, ProductFilament } from '../lib/types'
 import { parseNumber } from '../lib/format'
 import { filamentName, fmtGrams } from '../lib/filaments'
 import { useToast } from '../components/Toast'
@@ -11,20 +11,23 @@ export function OrderFilaments({ orderId, status, items, reloadKey }: { orderId:
   const toast = useToast()
   const [moves, setMoves] = useState<FilamentMove[] | null>(null)
   const [filaments, setFilaments] = useState<FilamentV[]>([])
-  const [withRecipe, setWithRecipe] = useState<Set<string>>(new Set())
+  const [recipes, setRecipes] = useState<ProductFilament[]>([])
+  const [byPrinters, setByPrinters] = useState(false)
   const [add, setAdd] = useState({ filament_id: '', grams: '' })
   const [busy, setBusy] = useState(false)
 
   async function load() {
     const productIds = items.map(i => i.product_id).filter(Boolean) as string[]
-    const [m, f, r] = await Promise.all([
+    const [m, f, r, ps] = await Promise.all([
       supabase.from('filament_moves').select('*').eq('order_id', orderId).order('created_at'),
       supabase.from('filaments_v').select('*').order('brand').order('material').order('color'),
-      productIds.length ? supabase.from('product_filaments').select('product_id').in('product_id', productIds) : Promise.resolve({ data: [], error: null }),
+      productIds.length ? supabase.from('product_filaments').select('*').in('product_id', productIds) : Promise.resolve({ data: [], error: null }),
+      supabase.from('printer_settings').select('stock_source').eq('id', 1).maybeSingle(),
     ])
     if (m.error || f.error) { setMoves([]); return }
     setMoves(m.data as FilamentMove[]); setFilaments(f.data as FilamentV[])
-    setWithRecipe(new Set(((r.data ?? []) as { product_id: string }[]).map(x => x.product_id)))
+    setRecipes((r.data ?? []) as ProductFilament[])
+    setByPrinters(ps.data?.stock_source === 'impressoras')
   }
   useEffect(() => { load() }, [orderId, reloadKey])
 
@@ -40,8 +43,28 @@ export function OrderFilaments({ orderId, status, items, reloadKey }: { orderId:
       <p className="muted">Cadastre seus filamentos em <Link to="/gestor/filamentos">Filamentos</Link> para o estoque ser baixado automaticamente pelos pedidos.</p></>
   )
   const name = (id: string) => { const f = filaments.find(x => x.id === id); return f ? filamentName(f) : '—' }
-  const missing = items.filter(i => !i.product_id || !withRecipe.has(i.product_id))
+  const missing = items.filter(i => !i.product_id || !recipes.some(r => r.product_id === i.product_id))
   const consumed = moves.filter(m => m.kind === 'consumo')
+
+  if (byPrinters && consumed.length === 0) {
+    const est = new Map<string, number>()
+    for (const i of items) for (const r of recipes.filter(x => x.product_id === i.product_id)) est.set(r.filament_id, (est.get(r.filament_id) ?? 0) + Number(i.quantity) * Number(r.grams))
+    return (
+      <>
+        <h2 className="section-title">Filamento estimado</h2>
+        <p className="muted small">O estoque é baixado pelas impressões das impressoras (veja em <Link to="/gestor/impressoras">Impressoras</Link>). Aqui é só a estimativa pela ficha dos produtos.</p>
+        {missing.length > 0 && <p className="muted small">Sem ficha de filamento: {missing.map(i => i.name).join(', ')}.</p>}
+        {est.size > 0 && <div className="table-wrap"><table className="table">
+          <thead><tr><th>Filamento</th><th className="r">Estimado</th><th className="r">Em estoque</th></tr></thead>
+          <tbody>{[...est].map(([fid, g]) => {
+            const f = filaments.find(x => x.id === fid)
+            return <tr key={fid}><td>{name(fid)}</td><td className="r">{fmtGrams(g)}</td>
+              <td className={`r ${f && Number(f.stock_g) < g ? 'txt-red' : ''}`}>{f ? fmtGrams(f.stock_g) : ''}</td></tr>
+          })}</tbody>
+        </table></div>}
+      </>
+    )
+  }
 
   async function run<T>(fn: () => PromiseLike<{ error: unknown } & T>, ok?: string) {
     setBusy(true)

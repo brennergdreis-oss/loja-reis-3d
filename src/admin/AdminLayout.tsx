@@ -3,6 +3,7 @@ import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 import { Logo } from '../components/Logo'
+import { printersAutoSync } from '../lib/printers'
 
 // Apenas módulos já implementados aparecem aqui (sem botões decorativos).
 const NAV = [
@@ -11,6 +12,7 @@ const NAV = [
   { to: '/gestor/precificacao', label: 'Precificação' },
   { to: '/gestor/produtos', label: 'Produtos' },
   { to: '/gestor/filamentos', label: 'Filamentos' },
+  { to: '/gestor/impressoras', label: 'Impressoras' },
   { to: '/gestor/categorias', label: 'Categorias' },
   { to: '/gestor/pedidos', label: 'Pedidos' },
   { to: '/gestor/clientes', label: 'Clientes' },
@@ -27,13 +29,23 @@ export default function AdminLayout() {
   const { session, isAdmin, loading } = useAuth()
   const [open, setOpen] = useState(false)
   const [lowFilaments, setLowFilaments] = useState(0)
+  const [syncTick, setSyncTick] = useState(0)
+  const [pendingPrints, setPendingPrints] = useState(0)
   const location = useLocation()
-  // lembrete de compra: quantos filamentos estão abaixo do mínimo (atualiza a cada troca de tela)
+  // lê o histórico das impressoras em segundo plano (no máximo a cada 15 min)
+  useEffect(() => {
+    if (!session || !isAdmin) return
+    printersAutoSync().then(ran => { if (ran) setSyncTick(t => t + 1) })
+  }, [session, isAdmin, location.pathname])
+  // lembrete de compra (filamentos abaixo do mínimo) e cores de impressão sem filamento (atualiza a cada troca de tela)
   useEffect(() => {
     if (!session || !isAdmin) return
     supabase.from('filaments_v').select('id', { count: 'exact', head: true }).eq('low', true)
       .then(({ count, error }) => { if (!error) setLowFilaments(count ?? 0) })
-  }, [session, isAdmin, location.pathname])
+    supabase.from('print_job_lines').select('id, print_jobs!inner(id)', { count: 'exact', head: true })
+      .is('filament_id', null).gt('grams', 0).eq('print_jobs.ignored', false).in('print_jobs.status', ['concluida', 'falhou'])
+      .then(({ count, error }) => { if (!error) setPendingPrints(count ?? 0) })
+  }, [session, isAdmin, location.pathname, syncTick])
   if (loading) return <div className="center-screen">Carregando...</div>
   if (!session || !isAdmin) return <Navigate to="/gestor/login" replace />
 
@@ -43,7 +55,8 @@ export default function AdminLayout() {
         <div className="sidebar-brand"><Logo size={32} /><strong>Gestor Reis 3D</strong></div>
         <nav onClick={() => setOpen(false)}>
           {NAV.map(n => <NavLink key={n.to} to={n.to}>{n.label}
-            {n.to === '/gestor/filamentos' && lowFilaments > 0 && <span className="nav-badge" title="Filamentos para comprar">{lowFilaments}</span>}</NavLink>)}
+            {n.to === '/gestor/filamentos' && lowFilaments > 0 && <span className="nav-badge" title="Filamentos para comprar">{lowFilaments}</span>}
+            {n.to === '/gestor/impressoras' && pendingPrints > 0 && <span className="nav-badge" title="Cores de impressão sem filamento escolhido">{pendingPrints}</span>}</NavLink>)}
         </nav>
         <div className="sidebar-footer">
           <a href="/" target="_blank" rel="noopener">Ver loja ↗</a>

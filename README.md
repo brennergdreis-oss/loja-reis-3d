@@ -33,6 +33,15 @@ Menu **Filamentos** no Gestor: cada marca + material + cor com estoque em gramas
 - Abaixo do mínimo de cada filamento (padrão 300 g): aviso no Dashboard, no menu e no pedido.
 - Testes: `supabase/tests/50_filamentos.sql` e `tests/e2e/filamentos.mjs`.
 
+## Impressoras (baixa pelo histórico de impressões)
+
+Menu **Impressoras**: conecta a conta Bambu Lab (P2S e A1 Mini; e-mail + senha + código, só o token fica salvo em `printer_settings`), lê o histórico de impressões (`/api/impressoras/sync`, no máximo a cada 15 min ao abrir o Gestor) e grava em `print_jobs`/`print_job_lines` (`ingest_print_jobs`).
+
+- Cada cor da impressora (material + cor) é ligada uma vez a um filamento do estoque (`printer_color_links`).
+- Com `stock_source = 'impressoras'` (botão "Baixar pelas impressoras"), só as impressões baixam estoque, a partir da data escolhida; falha baixa o proporcional ao tempo impresso; pedidos só mostram estimativa.
+- A Bambu não tem API pública oficial; usamos os mesmos endereços do Bambu Studio/Home Assistant (`functions/_lib/bambu.ts`). Impressões só em rede local ou pelo cartão não aparecem.
+- Testes: `supabase/tests/60_impressoras.sql` e `tests/e2e/impressoras.mjs` (depois de `filamentos.mjs`).
+
 ## Configuração do Supabase
 
 1. Em **SQL Editor**, rode os arquivos de `supabase/migrations/` em ordem.

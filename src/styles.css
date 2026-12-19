@@ -264,3 +264,6 @@ code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; word-break: br
 .fil-rows { display: grid; gap: 8px; }
 .fil-row { display: grid; grid-template-columns: 1fr 110px auto; gap: 8px; align-items: end; }
 @media (max-width: 560px) { .fil-row { grid-template-columns: 1fr 90px auto; } }
+.print-lines { display: grid; gap: 6px; margin-top: 8px; }
+.print-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.swatch { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #cbd5e1; display: inline-block; }
