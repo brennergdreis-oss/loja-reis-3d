@@ -24,6 +24,7 @@ export default function ProductsAdmin() {
   const [recipes, setRecipes] = useState<ProductFilament[]>([])
   const [parts, setParts] = useState<ProductPart[]>([])
   const [q, setQ] = useState('')
+  const [cat, setCat] = useState('')
   const [editing, setEditing] = useState<Draft | null>(null)
   const [igProduct, setIgProduct] = useState<{ product: Product; mode: 'feed' | 'story' } | null>(null)
 
@@ -44,7 +45,9 @@ export default function ProductsAdmin() {
   }
   useEffect(() => { load() }, [])
 
-  const list = useMemo(() => (products ?? []).filter(p => normalizeSearch(p.name).includes(normalizeSearch(q))), [products, q])
+  const list = useMemo(() => (products ?? []).filter(p =>
+    (!cat || (cat === 'sem' ? !p.category_id : p.category_id === cat)) &&
+    normalizeSearch(p.name).includes(normalizeSearch(q))), [products, q, cat])
   const catName = (id: string | null) => categories.find(c => c.id === id)?.name ?? 'Sem categoria'
 
   async function quickToggle(p: Product, field: 'available' | 'published') {
@@ -68,7 +71,15 @@ export default function ProductsAdmin() {
         <h1>Produtos</h1>
         <button className="btn btn-primary" onClick={() => setEditing({ ...empty })}>+ Novo produto</button>
       </div>
-      <input className="search small" type="search" placeholder="Buscar produto..." value={q} onChange={e => setQ(e.target.value)} />
+      <div className="filters">
+        <input className="search small" type="search" placeholder="Buscar produto..." value={q} onChange={e => setQ(e.target.value)} />
+        <select value={cat} onChange={e => setCat(e.target.value)} aria-label="Filtrar por categoria">
+          <option value="">Todas as categorias</option>
+          {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {(products ?? []).some(p => !p.category_id) && <option value="sem">Sem categoria</option>}
+        </select>
+        {(cat || q) && <span className="muted small">{list.length} {list.length === 1 ? 'produto' : 'produtos'}</span>}
+      </div>
       {!products && <p className="muted">Carregando...</p>}
       {products && products.length === 0 && <p className="empty">Nenhum produto cadastrado ainda. Clique em “Novo produto”.</p>}
       <div className="admin-list">
