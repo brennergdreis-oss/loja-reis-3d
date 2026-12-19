@@ -11,6 +11,7 @@ import { useToast } from '../components/Toast'
 const JOB_STATUS: Record<PrintJob['status'], { label: string; cls: string }> = {
   concluida: { label: 'Concluída', cls: 'tag-green' }, falhou: { label: 'Falhou', cls: 'tag-red' },
   imprimindo: { label: 'Imprimindo', cls: 'tag-blue' }, outro: { label: 'Outro', cls: 'tag-muted' },
+  a_confirmar: { label: 'A confirmar', cls: 'tag-blue' },
 }
 
 const toLocalInput = (iso: string | null) => {
@@ -71,6 +72,23 @@ export default function Printers() {
     toast('Conta Bambu desconectada.'); load()
   }
 
+  async function confirmJob(j: PrintJob, result: 'concluida' | 'falhou' | 'nao_impressa') {
+    let pct: number | null = null
+    if (result === 'falhou') {
+      const v = prompt(`Quanto da peça "${j.title || 'sem nome'}" chegou a ser impresso? (0 a 100%)`, '50')
+      if (v === null) return
+      pct = parseNumber(v.replace('%', ''))
+      if (!(pct >= 0 && pct <= 100)) return toast('Informe um número de 0 a 100.', 'error')
+    }
+    if (result === 'nao_impressa' && !confirm(`Apagar o envio "${j.title || 'sem nome'}"? Use quando a peça não chegou a ser impressa (ex.: enviada duas vezes).`)) return
+    setBusy(true)
+    const { error } = await supabase.rpc('confirm_slicer_job', { p_id: j.id, p_result: result, p_printed_pct: pct })
+    setBusy(false)
+    if (error) return toast(friendlyError(error), 'error')
+    toast(result === 'nao_impressa' ? 'Envio apagado.' : 'Impressão confirmada.')
+    load()
+  }
+
   async function removeJob(j: PrintJob) {
     if (!confirm(`Excluir a impressão "${j.title || 'sem nome'}"? O filamento descontado por ela volta ao estoque.`)) return
     const { error } = await supabase.from('print_jobs').delete().eq('id', j.id)
@@ -88,6 +106,7 @@ export default function Printers() {
   }
 
   if (!jobs) return <p className="muted">Carregando...</p>
+  const toConfirm = jobs.filter(j => j.status === 'a_confirmar')
   const connected = !!s?.bambu_connected_at
   const fromPrinters = s?.stock_source === 'impressoras'
   const pending = lines.filter(l => !l.filament_id && l.grams > 0 && jobs.some(j => j.id === l.job_id && !j.ignored && (j.status === 'concluida' || j.status === 'falhou')))
@@ -121,10 +140,19 @@ export default function Printers() {
         <h3>Quem dá baixa no estoque</h3>
         {fromPrinters ? <>
           <p><strong>As impressões.</strong> Contando as que terminaram a partir de {fmtDateTime(s!.count_from!)}. Os pedidos só mostram uma estimativa.</p>
-          <p className="muted small">A Anycubic Kobra X não é lida automaticamente: ao terminar uma peça nela, use “+ Registrar impressão” com os gramas do AnycubicSlicerNext (total com a purga).</p>
+          <p className="muted small">A Anycubic Kobra X entra pelo programa do PC (envios a confirmar, abaixo) ou por “+ Registrar impressão”, com os gramas do AnycubicSlicerNext.</p>
           <button className="btn btn-outline" disabled={busy} onClick={() => setSource('pedidos')}>Voltar a baixar pelos pedidos</button>
         </> : <SourceSwitch disabled={busy || !connected} onConfirm={from => setSource('impressoras', from)} />}
       </div>
+
+      <SlicerPanel settings={s} onChanged={load} />
+
+      {toConfirm.length > 0 && (
+        <div className="panel warn">
+          <strong>Kobra X: confirme o que foi impresso ({toConfirm.length})</strong>
+          <p className="small">O programa do PC mandou estes envios do AnycubicSlicerNext. Ligue cada cor a um filamento (só na primeira vez) e confirme.</p>
+        </div>
+      )}
 
       {pending.length > 0 && (
         <div className="panel warn">
@@ -145,18 +173,24 @@ export default function Printers() {
                 {j.cover ? <img src={j.cover} alt="" className="thumb" loading="lazy" /> : null}
                 <div className="grow">
                   <strong>{j.title || 'Sem nome'}</strong> <span className={`tag ${JOB_STATUS[j.status].cls}`} style={{ cursor: 'default' }}>{JOB_STATUS[j.status].label}</span>
-                  {j.ignored && <span className="tag tag-muted" style={{ cursor: 'default', marginLeft: 6 }}>Só histórico</span>}
+                  {j.ignored && j.status !== 'a_confirmar' && <span className="tag tag-muted" style={{ cursor: 'default', marginLeft: 6 }}>Só histórico</span>}
+                  {j.possible_duplicate && j.status === 'a_confirmar' && <span className="tag tag-red" style={{ cursor: 'default', marginLeft: 6 }} title="Mesma peça enviada de novo em menos de 30 minutos">Pode ser envio repetido</span>}
                   <div className="muted small">{j.printer_name ?? 'Impressora'} · {j.started_at ? fmtDateTime(j.started_at) : ''}
-                    {' · '}{j.status === 'falhou' && j.source !== 'manual' ? `gastou ~${fmtGrams(j.used_g)} de ${fmtGrams(j.planned_g)}` : fmtGrams(j.used_g)}
-                    {j.source === 'manual' ? ' · registrada à mão' : ''}</div>
+                    {' · '}{j.status === 'falhou' && j.source !== 'manual' ? `gastou ~${fmtGrams(j.used_g)} de ${fmtGrams(j.planned_g)}` : fmtGrams(j.status === 'a_confirmar' ? j.planned_g : j.used_g)}
+                    {j.source === 'manual' ? ' · registrada à mão' : ''}{j.source === 'fatiador' ? ' · pelo fatiador' : ''}</div>
                 </div>
                 {j.source === 'manual' && <button className="btn btn-danger-outline" onClick={() => removeJob(j)}>Excluir</button>}
+                {j.status === 'a_confirmar' && <div className="row-actions wrap">
+                  <button className="btn btn-primary" disabled={busy} onClick={() => confirmJob(j, 'concluida')}>Impressa</button>
+                  <button className="btn btn-outline" disabled={busy} onClick={() => confirmJob(j, 'falhou')}>Falhou</button>
+                  <button className="btn btn-danger-outline" disabled={busy} onClick={() => confirmJob(j, 'nao_impressa')}>Não imprimi</button>
+                </div>}
               </div>
               {jl.length > 0 && <div className="print-lines">
                 {jl.map(l => (
                   <div key={l.id} className="print-line">
                     <span className="swatch" style={{ background: /^[0-9A-F]{6}$/.test(l.color_hex) ? `#${l.color_hex}` : 'transparent' }} title={l.color_hex ? `#${l.color_hex}` : 'cor não informada'} />
-                    <span className="small">{l.material || 'Material ?'} · {fmtGrams(Math.round(Number(l.grams) * factor * 100) / 100)}</span>
+                    <span className="small">{l.material || 'Material ?'} · {fmtGrams(Math.round(Number(l.grams) * (j.status === 'a_confirmar' ? 1 : factor) * 100) / 100)}</span>
                     <select className="inline-select" disabled={busy} value={l.filament_id ?? ''} onChange={e => chooseFilament(l, e.target.value)}>
                       <option value="">{l.filament_id ? '—' : 'Escolher filamento...'}</option>
                       {filaments.filter(f => f.active || f.id === l.filament_id).map(f => <option key={f.id} value={f.id}>{filamentName(f)}</option>)}
@@ -285,6 +319,34 @@ function ManualPrint({ filaments, onClose, onSaved }: { filaments: FilamentV[]; 
           <button className="btn btn-primary" disabled={busy || active.length === 0}>{busy ? 'Salvando...' : 'Registrar'}</button>
         </div>
       </form>
+    </div>
+  )
+}
+
+function SlicerPanel({ settings, onChanged }: { settings: PrinterSettings | null; onChanged: () => void }) {
+  const toast = useToast()
+  const [key, setKey] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  async function generate() {
+    if (settings?.slicer_key_hash && !confirm('Gerar uma chave nova? A chave atual do programa do PC para de funcionar até você colar a nova.')) return
+    setBusy(true)
+    const { data, error } = await supabase.rpc('new_slicer_key')
+    setBusy(false)
+    if (error) return toast(friendlyError(error), 'error')
+    setKey(String(data)); onChanged()
+  }
+  return (
+    <div className="panel">
+      <h3>Programa da Kobra X (no PC)</h3>
+      <p className="small">O programa lê no seu PC os arquivos que o AnycubicSlicerNext cria ao enviar para a Kobra X (com os gramas de cada cor) e manda para cá todo dia às 22h. Você só confirma o que foi impresso.</p>
+      <p className="muted small">{settings?.slicer_last_seen ? `Última comunicação do programa: ${fmtDateTime(settings.slicer_last_seen)}.` : settings?.slicer_key_hash ? 'Chave gerada. O programa ainda não se comunicou.' : 'Ainda não configurado.'}</p>
+      {key ? <div className="alert" style={{ background: '#eff6ff' }}>
+        <strong>Chave do programa</strong> (aparece só agora):<br />
+        <code style={{ wordBreak: 'break-all' }}>{key}</code>
+        <div className="row-actions wrap" style={{ marginTop: 8 }}>
+          <button className="btn btn-outline" onClick={() => navigator.clipboard?.writeText(key).then(() => toast('Chave copiada.'))}>Copiar</button>
+        </div>
+      </div> : <button className="btn btn-outline" disabled={busy} onClick={generate}>{settings?.slicer_key_hash ? 'Gerar chave nova' : 'Gerar chave'}</button>}
     </div>
   )
 }

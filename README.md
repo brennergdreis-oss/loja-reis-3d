@@ -42,6 +42,10 @@ Menu **Impressoras**: conecta a conta Bambu Lab (P2S e A1 Mini; e-mail + senha +
 - A Bambu não tem API pública oficial; usamos os mesmos endereços do Bambu Studio/Home Assistant (`functions/_lib/bambu.ts`). Impressões só em rede local ou pelo cartão não aparecem.
 - Testes: `supabase/tests/60_impressoras.sql` e `tests/e2e/impressoras.mjs` (depois de `filamentos.mjs`).
 
+## Anycubic Kobra X (programa no PC)
+
+A Kobra X não tem leitura automática pela nuvem. O AnycubicSlicerNext grava um `.gcode.3mf` em `%TEMP%\ACGcode3mf` a cada envio, com os gramas por cor em `Metadata/slice_info.config`. `tools/kobra-x/kobra_sync.py` (Python, só biblioteca padrão) lê esses arquivos, guarda cópia em `historico.jsonl` e envia para `submit_slicer_jobs` com uma chave própria (gerada em Gestor > Impressoras; só o hash fica no banco). Os envios chegam como **a confirmar**; no Gestor, Impressa / Falhou (% impresso) / Não imprimi (`confirm_slicer_job`). `instalar.ps1` agenda todo dia às 22h (ou ao ligar o PC).
+
 ## Configuração do Supabase
 
 1. Em **SQL Editor**, rode os arquivos de `supabase/migrations/` em ordem.

@@ -44,7 +44,10 @@ export default function AdminLayout() {
       .then(({ count, error }) => { if (!error) setLowFilaments(count ?? 0) })
     supabase.from('print_job_lines').select('id, print_jobs!inner(id)', { count: 'exact', head: true })
       .is('filament_id', null).gt('grams', 0).eq('print_jobs.ignored', false).in('print_jobs.status', ['concluida', 'falhou'])
-      .then(({ count, error }) => { if (!error) setPendingPrints(count ?? 0) })
+      .then(async ({ count, error }) => {
+        const c = await supabase.from('print_jobs').select('id', { count: 'exact', head: true }).eq('status', 'a_confirmar')
+        if (!error) setPendingPrints((count ?? 0) + (c.count ?? 0))
+      })
   }, [session, isAdmin, location.pathname, syncTick])
   if (loading) return <div className="center-screen">Carregando...</div>
   if (!session || !isAdmin) return <Navigate to="/gestor/login" replace />
@@ -56,7 +59,7 @@ export default function AdminLayout() {
         <nav onClick={() => setOpen(false)}>
           {NAV.map(n => <NavLink key={n.to} to={n.to}>{n.label}
             {n.to === '/gestor/filamentos' && lowFilaments > 0 && <span className="nav-badge" title="Filamentos para comprar">{lowFilaments}</span>}
-            {n.to === '/gestor/impressoras' && pendingPrints > 0 && <span className="nav-badge" title="Cores de impressão sem filamento escolhido">{pendingPrints}</span>}</NavLink>)}
+            {n.to === '/gestor/impressoras' && pendingPrints > 0 && <span className="nav-badge" title="Impressões para confirmar ou cores sem filamento escolhido">{pendingPrints}</span>}</NavLink>)}
         </nav>
         <div className="sidebar-footer">
           <a href="/" target="_blank" rel="noopener">Ver loja ↗</a>

@@ -1,0 +1,9 @@
+Reis 3D - Kobra X -> Gestor
+
+1. No Gestor, em Impressoras > Programa da Kobra X, clique em "Gerar chave" e copie a chave.
+2. Copie kobra_config.exemplo.json para kobra_config.json e cole a chave em "chave".
+3. Rode instalar.ps1 (botão direito > Executar com o PowerShell) para agendar todo dia às 22h.
+4. Para mandar na hora: enviar-agora.bat.
+5. No Gestor, em Impressoras, confirme cada envio: Impressa, Falhou ou Não imprimi.
+
+Arquivos criados aqui: historico.jsonl (cópia do que foi lido), enviados.json e kobra_sync.log.

@@ -17,7 +17,7 @@ export async function printerCall<T = Record<string, unknown>>(path: 'sync' | 'b
 
 export async function loadPrinterSettings(): Promise<PrinterSettings | null> {
   const { data, error } = await supabase.from('printer_settings')
-    .select('id, stock_source, count_from, bambu_email, bambu_connected_at, last_sync_at, last_error').eq('id', 1).maybeSingle()
+    .select('id, stock_source, count_from, bambu_email, bambu_connected_at, last_sync_at, last_error, slicer_key_hash, slicer_last_seen').eq('id', 1).maybeSingle()
   if (error) return null
   return data as PrinterSettings | null
 }
