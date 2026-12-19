@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase, friendlyError } from '../lib/supabase'
-import { waCall } from '../lib/whatsapp'
+import { waCall, formatWa, NOTICE_KIND, NOTICE_SELECT, NOTICE_STATUS, notifyKick, type WaNotice } from '../lib/whatsapp'
 import { fmtDateTime } from '../lib/labels'
 import { onlyDigits } from '../lib/format'
 import { useToast } from '../components/Toast'
@@ -10,6 +10,7 @@ interface Settings {
   access_token: string | null; phone_number_id: string | null; waba_id: string | null; app_id: string | null; app_secret: string | null
   verify_token: string; display_phone: string | null; verified_name: string | null; anthropic_api_key: string | null; ai_model: string
   bot_enabled: boolean; bot_instructions: string | null; handoff_message: string; last_webhook_at: string | null; last_error: string | null
+  notify_customers: boolean; notify_stock: boolean; owner_phone: string | null; templates: Record<string, string>; templates_checked_at: string | null
 }
 interface Step { step: string; ok: boolean; detail?: string }
 
@@ -17,6 +18,17 @@ const MODELS = [
   { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (mais barato, recomendado)' },
   { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (mais caprichado, ~20x o custo)' },
 ]
+
+// Modelos de mensagem dos avisos (criados na Meta pelo botão abaixo; o texto fica em functions/_lib/notify.ts)
+const TEMPLATE_LABEL: Record<string, string> = {
+  pedido_em_producao: 'Cliente: pedido entrou em produção', pedido_pronto: 'Cliente: pedido pronto',
+  pedido_saiu_entrega: 'Cliente: pedido saiu para entrega', lembrete_filamento: 'Você: filamento acabando',
+}
+const TEMPLATE_STATUS: Record<string, string> = {
+  APPROVED: '✅ aprovado', PENDING: '⏳ em análise pela Meta', IN_APPEAL: '⏳ em recurso', REJECTED: '❌ recusado',
+  PAUSED: '⏸ pausado pela Meta', DISABLED: '❌ desativado', LIMIT_EXCEEDED: '❌ limite da conta',
+}
+const toWaPhone = (v: string) => { const d = onlyDigits(v); return /^55\d{10,11}$/.test(d) ? d : /^\d{10,11}$/.test(d) ? `55${d}` : null }
 
 const INSTR_TEMPLATE = `Prazo de produção:
 Entrega / retirada:
@@ -30,7 +42,10 @@ Outras informações: `
 export default function WhatsAppSettings() {
   const toast = useToast()
   const [s, setS] = useState<Settings | null>(null)
-  const [f, setF] = useState({ phone_number_id: '', waba_id: '', app_id: '', ai_model: 'claude-haiku-5-5', bot_enabled: true, bot_instructions: '', handoff_message: '' })
+  const [f, setF] = useState({ phone_number_id: '', waba_id: '', app_id: '', ai_model: 'claude-haiku-5-5', bot_enabled: true, bot_instructions: '', handoff_message: '',
+    notify_customers: false, notify_stock: false, owner_phone: '' })
+  const [notices, setNotices] = useState<WaNotice[]>([])
+  const [tplBusy, setTplBusy] = useState(false)
   const [secrets, setSecrets] = useState({ access_token: '', app_secret: '', anthropic_api_key: '' })
   const [busy, setBusy] = useState(false)
   const [steps, setSteps] = useState<Step[] | null>(null)
@@ -42,13 +57,36 @@ export default function WhatsAppSettings() {
     const d = data as Settings
     setS(d)
     setF({ phone_number_id: d.phone_number_id ?? '', waba_id: d.waba_id ?? '', app_id: d.app_id ?? '', ai_model: d.ai_model,
-      bot_enabled: d.bot_enabled, bot_instructions: d.bot_instructions ?? INSTR_TEMPLATE, handoff_message: d.handoff_message })
+      bot_enabled: d.bot_enabled, bot_instructions: d.bot_instructions ?? INSTR_TEMPLATE, handoff_message: d.handoff_message,
+      notify_customers: d.notify_customers, notify_stock: d.notify_stock, owner_phone: d.owner_phone ? formatWa(d.owner_phone) : '' })
+    const n = await supabase.from('wa_notifications').select(NOTICE_SELECT).order('created_at', { ascending: false }).limit(15)
+    if (!n.error) setNotices(n.data as WaNotice[])
+  }
+
+  async function templates(create: boolean) {
+    setTplBusy(true)
+    try {
+      const r = await waCall<{ ok: boolean; created: string[]; error?: string }>('templates', { create })
+      if (r.error) toast(r.error, 'error')
+      else toast(create ? (r.created.length ? `${r.created.length} modelo(s) enviados para aprovação da Meta.` : 'Os modelos já existem na Meta.') : 'Situação dos modelos atualizada.')
+    } catch (e) { toast((e as Error).message, 'error') }
+    setTplBusy(false); load()
+  }
+
+  async function retry(n: WaNotice) {
+    const { error } = await supabase.rpc('wa_notify_retry', { p_id: n.id })
+    if (error) return toast(friendlyError(error), 'error')
+    await notifyKick(); load()
   }
   useEffect(() => { load() }, [])
 
   async function save(connect: boolean) {
+    const owner = f.owner_phone.trim() ? toWaPhone(f.owner_phone) : null
+    if (f.owner_phone.trim() && !owner) return toast('Número para os lembretes inválido. Use DDD + número, ex.: (31) 9XXXX-XXXX.', 'error')
+    if (f.notify_stock && !owner) return toast('Informe o seu número para receber o lembrete de filamento.', 'error')
     setBusy(true); setSteps(null)
     const row: Record<string, unknown> = {
+      notify_customers: f.notify_customers, notify_stock: f.notify_stock, owner_phone: owner,
       phone_number_id: onlyDigits(f.phone_number_id) || null, waba_id: onlyDigits(f.waba_id) || null, app_id: onlyDigits(f.app_id) || null,
       ai_model: f.ai_model, bot_enabled: f.bot_enabled, bot_instructions: f.bot_instructions.trim() || null,
       handoff_message: f.handoff_message.trim() || 'Vou chamar o Brenner para continuar seu atendimento.',
@@ -118,6 +156,34 @@ export default function WhatsAppSettings() {
           <textarea rows={10} value={f.bot_instructions} onChange={e => setF({ ...f, bot_instructions: e.target.value })} /></label>
         <label>Mensagem quando passa para você
           <input value={f.handoff_message} onChange={e => setF({ ...f, handoff_message: e.target.value })} /></label>
+      </fieldset>
+
+      <fieldset className="panel"><legend>Avisos automáticos</legend>
+        <p className="muted small">Mensagens enviadas pelo número do robô. Fora da conversa das últimas 24h, o WhatsApp só entrega com modelo aprovado pela Meta (cada aviso assim custa alguns centavos, cobrados pela Meta no cartão da conta). Se a pessoa falou com a loja nas últimas 24h, vai como mensagem comum, de graça.</p>
+        <label className="check"><input type="checkbox" checked={f.notify_customers} onChange={e => setF({ ...f, notify_customers: e.target.checked })} /> Avisar o cliente quando o pedido entrar em produção, ficar pronto e sair para entrega</label>
+        <p className="muted small" style={{ marginTop: 0 }}>Só para clientes com WhatsApp no cadastro e que aceitaram receber mensagens (dá para desligar em cada pedido). Pedidos do Mercado Livre e da Shopee não recebem.</p>
+        <label className="check"><input type="checkbox" checked={f.notify_stock} onChange={e => setF({ ...f, notify_stock: e.target.checked })} /> Me lembrar no WhatsApp quando um filamento ficar abaixo do mínimo</label>
+        <label>Seu WhatsApp para os lembretes<input inputMode="tel" placeholder="(31) 9XXXX-XXXX" value={f.owner_phone} onChange={e => setF({ ...f, owner_phone: e.target.value })} /></label>
+
+        <h4 style={{ margin: '14px 0 6px' }}>Modelos de mensagem na Meta</h4>
+        {Object.keys(TEMPLATE_LABEL).map(k => <div className="kv" key={k}><span>{TEMPLATE_LABEL[k]}</span>
+          {s.templates?.[k] ? (TEMPLATE_STATUS[s.templates[k]] ?? s.templates[k]) : 'não criado'}</div>)}
+        {s.templates_checked_at && <p className="muted small">Conferido em {fmtDateTime(s.templates_checked_at)}. A Meta costuma aprovar em minutos, às vezes em até 24h.</p>}
+        <div className="row-actions wrap">
+          <button className="btn btn-outline" disabled={tplBusy || !s.access_token} onClick={() => templates(true)}>{tplBusy ? 'Aguarde...' : 'Criar modelos na Meta'}</button>
+          <button className="btn btn-outline" disabled={tplBusy || !s.access_token} onClick={() => templates(false)}>Atualizar situação</button>
+        </div>
+
+        {notices.length > 0 && <>
+          <h4 style={{ margin: '14px 0 6px' }}>Últimos avisos</h4>
+          <ul className="timeline">
+            {notices.map(n => <li key={n.id}>
+              <span className="muted small">{fmtDateTime(n.sent_at ?? n.created_at)}</span> {NOTICE_KIND[n.kind]}{n.to_wa ? ` para ${formatWa(n.to_wa)}` : ''}: <span className={`status ${NOTICE_STATUS[n.status].cls}`}>{NOTICE_STATUS[n.status].label}</span>
+              {n.order_id && <> · <Link to={`/gestor/pedidos/${n.order_id}`}>ver pedido</Link></>}
+              {n.error && <span className="muted small"> {n.error}</span>}
+              {n.status === 'falhou' && <> <button className="link" onClick={() => retry(n)}>Tentar de novo</button></>}
+            </li>)}
+          </ul></>}
       </fieldset>
 
       <div className="row-actions wrap" style={{ marginBottom: 16 }}>

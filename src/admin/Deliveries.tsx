@@ -5,6 +5,7 @@ import type { DeliveryStatus, OrderV } from '../lib/types'
 import { DELIVERY_METHOD, DELIVERY_STATUS, fmtDate } from '../lib/labels'
 import { StatusBadge } from '../components/StatusBadge'
 import { useToast } from '../components/Toast'
+import { notifyKick } from '../lib/whatsapp'
 
 const GROUPS: DeliveryStatus[] = ['pendente', 'retira_local', 'correios_sedex', 'a_caminho', 'entregue']
 
@@ -24,6 +25,7 @@ export default function Deliveries() {
     const { error } = await supabase.from('orders').update({ delivery_status: s }).eq('id', o.id)
     if (error) return toast(friendlyError(error), 'error')
     toast(`Pedido nº ${o.number}: ${DELIVERY_STATUS[s]}.`)
+    notifyKick()
     setOrders(os => os!.map(x => x.id === o.id ? { ...x, delivery_status: s } : x))
   }
 

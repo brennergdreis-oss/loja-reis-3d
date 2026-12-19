@@ -22,6 +22,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ env, request, waitUnti
     const status = (e as { status?: number }).status === 403 ? 403 : 500
     return new Response(status === 403 ? 'Assinatura inválida' : 'Erro', { status })
   }
+  // status de entrega/leitura dos avisos automáticos
+  if (body.includes('"statuses"')) waitUntil(rpc(env, 'wa_notify_statuses', { p_body: body, p_signature: signature }).catch(err => console.error('avisos', err)))
   for (const j of res.jobs ?? []) waitUntil(runBotJob(env, j.job).catch(err => console.error('robô', err)))
   return new Response('ok')
 }

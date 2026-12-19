@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 import { Logo } from '../components/Logo'
 import { printersAutoSync } from '../lib/printers'
+import { notifyKick } from '../lib/whatsapp'
 
 // Apenas módulos já implementados aparecem aqui (sem botões decorativos).
 const NAV = [
@@ -39,6 +40,13 @@ export default function AdminLayout() {
     if (!session || !isAdmin) return
     printersAutoSync().then(ran => { if (ran) setSyncTick(t => t + 1) })
   }, [session, isAdmin, location.pathname])
+  // avisos automáticos no WhatsApp: envia o que entrou na fila (a cada troca de tela e a cada minuto)
+  useEffect(() => {
+    if (!session || !isAdmin) return
+    notifyKick()
+    const t = setInterval(() => { if (document.visibilityState === 'visible') notifyKick() }, 60_000)
+    return () => clearInterval(t)
+  }, [session, isAdmin, location.pathname, syncTick])
   // lembrete de compra (filamentos abaixo do mínimo) e cores de impressão sem filamento (atualiza a cada troca de tela)
   useEffect(() => {
     if (!session || !isAdmin) return

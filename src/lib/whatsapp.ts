@@ -42,7 +42,7 @@ export function formatWa(wa: string) {
 /** Janela de 24h do WhatsApp: só dá para responder de graça (e sem modelo aprovado) dentro dela. */
 export const windowOpen = (c: WaConversation) => !!c.last_customer_at && Date.now() - new Date(c.last_customer_at).getTime() < 24 * 3600_000
 
-export async function waCall<T = Record<string, unknown>>(path: 'send' | 'connect', body: unknown = {}): Promise<T> {
+export async function waCall<T = Record<string, unknown>>(path: 'send' | 'connect' | 'notify' | 'templates', body: unknown = {}): Promise<T> {
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
   if (!token) throw new Error('Faça login novamente.')
@@ -57,3 +57,36 @@ export async function waCall<T = Record<string, unknown>>(path: 'send' | 'connec
 }
 
 export const CONV_SELECT = 'id,wa_id,profile_name,customer_id,stage,source,source_detail,mode,needs_human,unread,last_message_at,last_customer_at,last_preview,notes,created_at,customers(name)'
+
+// ---------------------------------------------------------------------
+// Avisos automáticos (cliente: produção/pronto/entrega; Brenner: filamento acabando)
+// ---------------------------------------------------------------------
+export type NoticeKind = 'pedido_em_producao' | 'pedido_pronto' | 'pedido_saiu_entrega' | 'filamento_acabando'
+export type NoticeStatus = 'pendente' | 'enviando' | 'enviada' | 'entregue' | 'lida' | 'falhou' | 'cancelada'
+export interface WaNotice {
+  id: string; kind: NoticeKind; order_id: string | null; filament_id: string | null; status: NoticeStatus
+  to_wa: string | null; body: string | null; via: 'texto' | 'modelo' | null; error: string | null; created_at: string; sent_at: string | null
+}
+export const NOTICE_KIND: Record<NoticeKind, string> = {
+  pedido_em_producao: 'Entrou em produção', pedido_pronto: 'Pedido pronto', pedido_saiu_entrega: 'Saiu para entrega', filamento_acabando: 'Filamento acabando',
+}
+export const NOTICE_STATUS: Record<NoticeStatus, { label: string; cls: string }> = {
+  pendente: { label: 'Na fila', cls: 'st-gray' }, enviando: { label: 'Enviando', cls: 'st-yellow' }, enviada: { label: 'Enviada', cls: 'st-blue' },
+  entregue: { label: 'Entregue', cls: 'st-green' }, lida: { label: 'Lida', cls: 'st-green' }, falhou: { label: 'Falhou', cls: 'st-red' },
+  cancelada: { label: 'Cancelada', cls: 'st-gray' },
+}
+export const NOTICE_SELECT = 'id,kind,order_id,filament_id,status,to_wa,body,via,error,created_at,sent_at'
+
+let running: Promise<void> | null = null
+/** Envia os avisos que estiverem na fila. Só chama o servidor quando há algo pendente. */
+export function notifyKick(): Promise<void> {
+  if (running) return running
+  running = (async () => {
+    try {
+      const { count, error } = await supabase.from('wa_notifications').select('id', { count: 'exact', head: true }).eq('status', 'pendente')
+      if (error || !count) return
+      await waCall('notify')
+    } catch { /* fica na fila; a tela de avisos mostra o erro */ }
+  })().finally(() => { running = null })
+  return running
+}

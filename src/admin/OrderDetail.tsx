@@ -10,6 +10,7 @@ import { PaymentDialog } from '../components/PaymentDialog'
 import { useToast } from '../components/Toast'
 import { OrderFilaments } from './OrderFilaments'
 import { OrderParts } from './OrderParts'
+import { OrderNotices } from './OrderNotices'
 
 export default function OrderDetail() {
   const { id } = useParams()
@@ -130,6 +131,8 @@ export default function OrderDetail() {
 
       <OrderParts orderId={o.id} reloadKey={o.updated_at} onChanged={load}
         onAllReady={o.status === 'aguardando' || o.status === 'em_producao' ? () => changeStatus('concluido') : undefined} />
+
+      <OrderNotices orderId={o.id} reloadKey={`${o.status}|${o.delivery_status}|${o.updated_at}`} />
 
       <div className="panel">
         <div className="kv"><span>Cliente</span><Link to={`/gestor/clientes/${o.customer_id}`}>{o.customer_name}</Link></div>
