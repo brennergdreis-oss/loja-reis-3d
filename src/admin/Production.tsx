@@ -17,6 +17,8 @@ export default function Production() {
   const [orders, setOrders] = useState<OrderV[] | null>(null)
   const [printing, setPrinting] = useState<Printing[]>([])
   const [tick, setTick] = useState(0)
+  // pedidos do robô do WhatsApp ainda sem o PIX conferido
+  const [bot, setBot] = useState<Set<string>>(new Set())
 
   async function load() {
     const [o, p] = await Promise.all([
@@ -28,6 +30,8 @@ export default function Production() {
     const list = o.data as OrderV[]
     setOrders([...list.filter(x => x.status === 'em_producao'), ...list.filter(x => x.status === 'aguardando')])
     if (!p.error) setPrinting(p.data as unknown as Printing[])
+    const b = await supabase.from('wa_bot_orders').select('order_id').in('order_id', list.map(x => x.id))
+    if (!b.error) setBot(new Set((b.data as { order_id: string }[]).map(x => x.order_id)))
   }
   useEffect(() => { load() }, [tick])
 
@@ -60,6 +64,7 @@ export default function Production() {
         <div key={o.id} className="panel">
           <div className="production-head">
             <Link to={`/gestor/pedidos/${o.id}`}><strong>Pedido nº {o.number} · {o.customer_name}</strong></Link>
+            {bot.has(o.id) && Number(o.paid) === 0 && Number(o.balance) > 0 && <> <span className="tag tag-red" style={{ cursor: 'default' }}>PIX a conferir</span></>}
             <StatusBadge status={o.status} />
             {o.due_date && <span className="muted small">prazo {fmtDate(o.due_date)}</span>}
           </div>

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase, friendlyError } from '../lib/supabase'
 import { CONV_SELECT, SOURCES, STAGES, convName, formatWa, waCall, windowOpen, type WaConversation, type WaMessage, type WaSource, type WaStage } from '../lib/whatsapp'
-import { fmtDateTime } from '../lib/labels'
+import { STATUS, fmtDateTime } from '../lib/labels'
+import { money } from '../lib/format'
+import type { OrderStatus } from '../lib/types'
 import { useToast } from '../components/Toast'
 
 const STATUS_ICON: Record<string, string> = { enviada: '✓', entregue: '✓✓', lida: '✓✓ lida', falhou: '⚠ falhou' }
@@ -16,6 +18,8 @@ export default function Conversa() {
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [missing, setMissing] = useState(false)
+  // pedidos que o robô lançou no Gestor a partir desta conversa
+  const [botOrders, setBotOrders] = useState<{ id: string; number: number; total: number; paid: number; status: OrderStatus }[]>([])
   const endRef = useRef<HTMLDivElement>(null)
   const lastCount = useRef(0)
   const serverNotes = useRef<string | null>(null)
@@ -33,6 +37,12 @@ export default function Conversa() {
     setNotes(n => (first || n === (serverNotes.current ?? '')) ? (cv.notes ?? '') : n)
     serverNotes.current = cv.notes
     setMsgs(m.data as WaMessage[])
+    const bo = await supabase.from('wa_bot_orders').select('order_id').eq('conversation_id', cv.id)
+    const ids = bo.error ? [] : (bo.data as { order_id: string }[]).map(x => x.order_id)
+    if (ids.length) {
+      const ov = await supabase.from('orders_v').select('id, number, total, paid, status').in('id', ids).order('number', { ascending: false })
+      if (!ov.error) setBotOrders(ov.data as typeof botOrders)
+    } else setBotOrders([])
     if (cv.unread > 0) await supabase.from('wa_conversations').update({ unread: 0 }).eq('id', cv.id)
   }
   useEffect(() => {
@@ -133,6 +143,12 @@ export default function Conversa() {
               <Link className="btn btn-outline" to="/gestor/orcamentos/novo">Novo orçamento</Link>
             </div>}
           </fieldset>
+          {botOrders.length > 0 && <fieldset className="panel"><legend>Pedidos feitos pelo robô</legend>
+            {botOrders.map(b => (
+              <div key={b.id} className="kv"><span><Link to={`/gestor/pedidos/${b.id}`}>Pedido nº {b.number}</Link></span>
+                {money(b.total)} · {Number(b.paid) === 0 && Number(b.total) > 0 ? <span className="txt-red">PIX a conferir</span> : STATUS[b.status].label}</div>
+            ))}
+          </fieldset>}
           <fieldset className="panel"><legend>Anotações</legend>
             <textarea rows={5} value={notes} onChange={e => setNotes(e.target.value)} placeholder="O que o cliente quer, combinados..." />
             <button className="btn btn-outline" style={{ marginTop: 8 }} disabled={notes === (c.notes ?? '')} onClick={() => patch({ notes: notes.trim() || null }, 'Anotações salvas.')}>Salvar anotações</button>

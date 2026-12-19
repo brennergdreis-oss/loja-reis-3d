@@ -18,11 +18,16 @@ export default function OrdersAdmin() {
   // categorias de cada pedido, vindas dos produtos dos itens ('' = item sem categoria ou avulso)
   const [orderCats, setOrderCats] = useState<Record<string, string[]>>({})
   const cat = params.get('categoria') ?? ''
+  // pedidos lançados pelo robô do WhatsApp
+  const [botOrders, setBotOrders] = useState<Set<string>>(new Set())
 
   useEffect(() => {
     supabase.from('orders_v').select('*').order('number', { ascending: false }).then(({ data, error }) => {
       if (error) { toast(friendlyError(error), 'error'); setOrders([]); return }
       setOrders(data as OrderV[])
+    })
+    supabase.from('wa_bot_orders').select('order_id').then(({ data, error }) => {
+      if (!error) setBotOrders(new Set((data as { order_id: string }[]).map(x => x.order_id)))
     })
     supabase.from('order_parts_progress').select('*').then(({ data, error }) => {
       if (!error) setProgress(Object.fromEntries((data as OrderPartsProgress[]).map(p => [p.order_id, p])))
@@ -93,6 +98,10 @@ export default function OrdersAdmin() {
               <strong>nº {o.number} · {o.customer_name}</strong>
               <div className="muted small">{fmtDate(o.created_at)}{o.due_date ? ` · prazo ${fmtDate(o.due_date)}` : ''} · total {money(o.total)}
                 {Number(o.balance) > 0 && <> · <span className="txt-red">saldo {money(o.balance)}</span></>}</div>
+              {botOrders.has(o.id) && <div className="row-tags">
+                <span className="tag tag-blue" style={{ cursor: 'default' }}>🤖 Robô do WhatsApp</span>
+                {Number(o.paid) === 0 && Number(o.balance) > 0 && <span className="tag tag-red" style={{ cursor: 'default' }}>PIX a conferir</span>}
+              </div>}
               {catsOf(o).length > 0 && <div className="row-tags">
                 {catsOf(o).map(c => <span key={c || 'sem'} className={`tag ${c ? 'tag-blue' : 'tag-muted'}`} style={{ cursor: 'default' }}>{c ? catName(c) : 'Sem categoria'}</span>)}
               </div>}

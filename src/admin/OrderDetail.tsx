@@ -22,21 +22,25 @@ export default function OrderDetail() {
   const [items, setItems] = useState<OrderItem[]>([])
   const [payments, setPayments] = useState<Payment[]>([])
   const [events, setEvents] = useState<OrderEvent[]>([])
-  const [dialog, setDialog] = useState<null | 'payment' | 'mark_paid'>(null)
+  const [dialog, setDialog] = useState<null | 'payment' | 'mark_paid' | 'pix'>(null)
+  // conversa do WhatsApp quando o pedido foi lançado pelo robô
+  const [botConv, setBotConv] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [loads, setLoads] = useState(0)
 
   async function load() {
-    const [a, b, c, d] = await Promise.all([
+    const [a, b, c, d, w] = await Promise.all([
       supabase.from('orders_v').select('*').eq('id', id!).maybeSingle(),
       supabase.from('order_items').select('*').eq('order_id', id!).order('position'),
       supabase.from('payments').select('*').eq('order_id', id!).order('paid_on').order('created_at'),
       supabase.from('order_events').select('*').eq('order_id', id!).order('created_at', { ascending: false }),
+      supabase.from('wa_bot_orders').select('conversation_id').eq('order_id', id!).maybeSingle(),
     ])
     const err = a.error ?? b.error ?? c.error ?? d.error
     if (err) return toast(friendlyError(err), 'error')
     if (!a.data) { toast('Pedido não encontrado.', 'error'); nav('/gestor/pedidos'); return }
     const ord = a.data as OrderV
+    setBotConv(w.error || !w.data ? null : (w.data as { conversation_id: string }).conversation_id)
     setO(ord); setLoads(n => n + 1); setItems(b.data as OrderItem[]); setPayments(c.data as Payment[]); setEvents(d.data as OrderEvent[])
     const cu = await supabase.from('customers').select('*').eq('id', ord.customer_id).single()
     if (!cu.error) setCustomer(cu.data as Customer)
@@ -103,6 +107,20 @@ export default function OrderDetail() {
           <button className="btn btn-danger-outline" onClick={removeOrder}>Excluir</button>
         </div>
       </div>
+
+      {botConv && Number(o.paid) === 0 && balance > 0 && (
+        <div className="panel highlight">
+          <strong>🤖 Pedido feito pelo robô do WhatsApp.</strong> O cliente recebeu a chave PIX de {money(balance)}. Confira o comprovante na conversa e registre o pagamento.
+          Antes disso, não produza o pedido.
+          <div className="row-actions wrap" style={{ marginTop: 10 }}>
+            <Link className="btn btn-outline" to={`/gestor/atendimento/${botConv}`}>Ver conversa</Link>
+            <button className="btn btn-primary" disabled={busy} onClick={() => setDialog('pix')}>PIX conferido: registrar {money(balance)}</button>
+          </div>
+        </div>
+      )}
+      {botConv && !(Number(o.paid) === 0 && balance > 0) && (
+        <p className="muted small">🤖 Pedido feito pelo robô do WhatsApp · <Link to={`/gestor/atendimento/${botConv}`}>ver conversa</Link></p>
+      )}
 
       {o.status === 'concluido' && (
         <div className="panel highlight">
@@ -193,6 +211,13 @@ export default function OrderDetail() {
           const { error } = await supabase.from('payments').insert({ order_id: o.id, amount: p.amount, kind: p.kind ?? 'parcial', method: p.method, paid_on: p.paid_on, notes: p.notes || null })
           if (error) return friendlyError(error)
           toast('Pagamento registrado e lançado no fluxo de caixa.'); setDialog(null); load(); return null
+        }} />}
+      {dialog === 'pix' && <PaymentDialog title={`PIX do pedido nº ${o.number}`} max={balance} fixedAmount={balance}
+        onClose={() => setDialog(null)}
+        onConfirm={async p => {
+          const { error } = await supabase.from('payments').insert({ order_id: o.id, amount: p.amount, kind: 'final', method: p.method, paid_on: p.paid_on, notes: p.notes || 'PIX conferido (pedido do robô do WhatsApp)' })
+          if (error) return friendlyError(error)
+          toast('Pagamento registrado e lançado no fluxo de caixa. O pedido pode ir para a produção.'); setDialog(null); load(); return null
         }} />}
       {dialog === 'mark_paid' && (balance > 0
         ? <PaymentDialog title={`Marcar pedido nº ${o.number} como Pago`} max={balance} fixedAmount={balance}
