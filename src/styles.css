@@ -300,3 +300,9 @@ code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; word-break: br
 .mkt-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .mkt-head h2 { margin: 0 0 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tax-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.queue-groups { display: grid; gap: 10px; }
+.queue-group { margin: 0; }
+.queue-group.next { border-color: #93c5fd; }
+.queue-parts { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 3px; font-size: .9rem; }
+.queue-parts a { color: var(--blue); font-weight: 600; }
+.queue-checks { display: grid; gap: 6px; max-height: 300px; overflow: auto; margin-bottom: 10px; }

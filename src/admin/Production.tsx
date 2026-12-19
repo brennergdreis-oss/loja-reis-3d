@@ -7,6 +7,7 @@ import { fmtQty } from '../lib/parts'
 import { StatusBadge } from '../components/StatusBadge'
 import { useToast } from '../components/Toast'
 import { OrderParts } from './OrderParts'
+import { ProductionQueue } from './ProductionQueue'
 
 type Printing = OrderPart & { orders: { number: number; customers: { name: string } | null } | null }
 
@@ -50,6 +51,8 @@ export default function Production() {
               <span className="tag tag-blue" style={{ cursor: 'inherit' }}>Imprimindo</span>
             </Link>))}
         </div>)}
+
+      <ProductionQueue reloadKey={String(tick)} busyPrinters={printing.map(p => p.printer_name ?? '').filter(Boolean)} onChanged={refresh} />
 
       <h2 className="section-title">Pedidos em aberto</h2>
       {orders.length === 0 && <p className="empty">Nenhum pedido aguardando ou em produção.</p>}
