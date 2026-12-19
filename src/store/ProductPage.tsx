@@ -15,6 +15,7 @@ export default function ProductPage() {
   const [copied, setCopied] = useState(false)
   const [choice, setChoice] = useState('')
   const [needChoice, setNeedChoice] = useState(false)
+  const [note, setNote] = useState('')
 
   useEffect(() => {
     supabase.from('products').select('*').eq('slug', slug ?? '').eq('published', true).maybeSingle()
@@ -37,7 +38,7 @@ export default function ProductPage() {
   const url = window.location.href
   const options = p.option_values ?? []
   const label = p.option_label || 'Opção'
-  const msg = `Olá! Tenho interesse no produto "${p.name}" (${money(p.price)}).${choice ? `\n${label}: ${choice}` : ''}\n${url}`
+  const msg = `Olá! Tenho interesse no produto "${p.name}" (${money(p.price)}).${choice ? `\n${label}: ${choice}` : ''}${p.note_label && note.trim() ? `\n${p.note_label}: ${note.trim()}` : ''}\n${url}`
 
   async function share() {
     const data = { title: p!.name, text: `${p!.name} - ${money(p!.price)} | ${s.store_name}`, url }
@@ -77,6 +78,11 @@ export default function ProductPage() {
                 </div>
               )}
               {needChoice && !choice && <span className="field-error">Escolha o {label.toLowerCase()} para fazer o pedido.</span>}
+            </label>
+          )}
+          {p.note_label && (
+            <label className="option-pick">{p.note_label}
+              <input value={note} maxLength={200} placeholder="Escreva aqui" onChange={e => setNote(e.target.value)} />
             </label>
           )}
           <div className="actions">

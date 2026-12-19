@@ -13,10 +13,10 @@ type Draft = {
   available: boolean; published: boolean; makerworld_url: string; image_path: string | null
   filaments: { filament_id: string; grams: string }[]
   parts: { id?: string; name: string; filament_id: string }[]
-  option_label: string
+  option_label: string; note_label: string
   options: { name: string; image_path: string | null; file?: File; preview?: string }[]
 }
-const empty: Draft = { name: '', description: '', price: '', category_id: '', available: true, published: true, makerworld_url: '', image_path: null, filaments: [], parts: [], option_label: '', options: [] }
+const empty: Draft = { name: '', description: '', price: '', category_id: '', available: true, published: true, makerworld_url: '', image_path: null, filaments: [], parts: [], option_label: '', note_label: '', options: [] }
 
 export default function ProductsAdmin() {
   const toast = useToast()
@@ -115,7 +115,7 @@ export default function ProductsAdmin() {
                 makerworld_url: p.makerworld_url ?? '', image_path: p.image_path,
                 filaments: recipes.filter(r => r.product_id === p.id).map(r => ({ filament_id: r.filament_id, grams: String(r.grams).replace('.', ',') })),
                 parts: parts.filter(x => x.product_id === p.id).map(x => ({ id: x.id, name: x.name, filament_id: x.filament_id ?? '' })),
-                option_label: p.option_label ?? '', options: (p.option_values ?? []).map(name => ({ name, image_path: p.option_images?.[name] ?? null })),
+                option_label: p.option_label ?? '', note_label: p.note_label ?? '', options: (p.option_values ?? []).map(name => ({ name, image_path: p.option_images?.[name] ?? null })),
               })}>Editar</button>
               <button className="btn btn-outline" disabled={!p.image_path} title={p.image_path ? 'Publicar no Instagram' : 'Adicione uma foto para publicar'} onClick={() => setIgProduct({ product: p, mode: 'feed' })}>Instagram</button>
               <button className="btn btn-outline" disabled={!p.image_path} title={p.image_path ? 'Publicar como Story no Instagram' : 'Adicione uma foto para publicar'} onClick={() => setIgProduct({ product: p, mode: 'story' })}>Story</button>
@@ -191,7 +191,7 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
         name: d.name.trim(), description: d.description.trim() || null, price: Math.round(price * 100) / 100,
         category_id: d.category_id || null, available: d.available, published: d.published,
         makerworld_url: mw || null, image_path,
-        option_label: opts.length ? optLabel : null, option_values: opts.map(o => o.name), option_images: optionImages,
+        option_label: opts.length ? optLabel : null, option_values: opts.map(o => o.name), option_images: optionImages, note_label: d.note_label.trim() || null,
       }
       const res = d.id
         ? await supabase.from('products').update(row).eq('id', d.id).select('id').single()
@@ -300,6 +300,8 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
                 e.target.value = ''
               }} /></label>
           </div>
+          <label style={{ marginTop: 12 }}>Observação do cliente (opcional)<input placeholder="Ex.: Nome para personalizar a caneca" value={d.note_label} onChange={e => set('note_label', e.target.value)} /></label>
+          <p className="muted small">Se preencher, a página do produto mostra um campo com esse título para o cliente escrever (ex.: o nome dele), e o texto vai na mensagem do WhatsApp.</p>
           <p className="muted small">Com "Várias fotos de uma vez", cada foto vira uma opção com o nome tirado do arquivo (confira os nomes antes de salvar).</p>
         </fieldset>
         <fieldset className="panel">

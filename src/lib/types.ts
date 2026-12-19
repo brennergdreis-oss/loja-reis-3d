@@ -5,6 +5,8 @@ export interface Product {
   makerworld_url: string | null; image_path: string | null; created_at: string; updated_at: string
   /** escolha do cliente (ex.: "Clube"); vazio = produto sem escolha */
   option_label?: string | null; option_values?: string[] | null; option_images?: Record<string, string> | null
+  /** campo de observação para o cliente (ex.: "Nome para personalizar"); null = não pede */
+  note_label?: string | null
 }
 export interface StoreSettings {
   id: number; store_name: string; company_name: string; whatsapp: string; instagram: string; tagline: string | null; show_instagram?: boolean
