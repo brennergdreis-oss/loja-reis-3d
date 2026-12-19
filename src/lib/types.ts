@@ -35,6 +35,7 @@ export interface OrderV {
   delivery_method: DeliveryMethod; delivery_status: DeliveryStatus; delivery_info: string | null
   discount: number; shipping: number; due_date: string | null; notes: string | null; created_at: string; updated_at: string
   customer_name: string; customer_whatsapp: string | null; items_total: number; total: number; paid: number; balance: number
+  marketplace_id?: string | null
 }
 export interface Payment {
   id: string; order_id: string; amount: number; kind: 'entrada' | 'parcial' | 'final'

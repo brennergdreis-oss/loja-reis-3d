@@ -13,6 +13,7 @@ const SettingsAdmin = lazy(() => import('./admin/SettingsAdmin'))
 const CustomersAdmin = lazy(() => import('./admin/CustomersAdmin'))
 const CustomerDetail = lazy(() => import('./admin/CustomerDetail'))
 const OrdersAdmin = lazy(() => import('./admin/OrdersAdmin'))
+const Receipts = lazy(() => import('./admin/Receipts'))
 const OrderForm = lazy(() => import('./admin/OrderForm'))
 const OrderDetail = lazy(() => import('./admin/OrderDetail'))
 const Receivables = lazy(() => import('./admin/Receivables'))
@@ -77,6 +78,7 @@ export default function App() {
               <Route path="precificacao" element={<Pricing />} />
               <Route path="backup" element={<Backup />} />
               <Route path="pedidos" element={<OrdersAdmin />} />
+              <Route path="comprovantes" element={<Receipts />} />
               <Route path="pedidos/novo" element={<OrderForm />} />
               <Route path="pedidos/:id" element={<OrderDetail />} />
               <Route path="pedidos/:id/editar" element={<OrderForm />} />

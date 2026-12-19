@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { Logo } from '../components/Logo'
 import { printersAutoSync } from '../lib/printers'
 import { notifyKick } from '../lib/whatsapp'
+import { autoPrintTick } from '../lib/receipt'
 
 // Apenas módulos já implementados aparecem aqui (sem botões decorativos).
 const NAV = [
@@ -17,6 +18,7 @@ const NAV = [
   { to: '/gestor/impressoras', label: 'Impressoras' },
   { to: '/gestor/categorias', label: 'Categorias' },
   { to: '/gestor/pedidos', label: 'Pedidos' },
+  { to: '/gestor/comprovantes', label: 'Impressão de pedidos' },
   { to: '/gestor/marketplaces', label: 'Marketplaces' },
   { to: '/gestor/producao', label: 'Produção' },
   { to: '/gestor/clientes', label: 'Clientes' },
@@ -48,6 +50,13 @@ export default function AdminLayout() {
     const t = setInterval(() => { if (document.visibilityState === 'visible') notifyKick() }, 60_000)
     return () => clearInterval(t)
   }, [session, isAdmin, location.pathname, syncTick])
+  // comprovante de cada venda nova na impressora de etiquetas (só no computador marcado)
+  useEffect(() => {
+    if (!session || !isAdmin) return
+    autoPrintTick()
+    const t = setInterval(autoPrintTick, 20_000)
+    return () => clearInterval(t)
+  }, [session, isAdmin])
   // lembrete de compra (filamentos abaixo do mínimo) e cores de impressão sem filamento (atualiza a cada troca de tela)
   useEffect(() => {
     if (!session || !isAdmin) return
