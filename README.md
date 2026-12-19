@@ -24,6 +24,15 @@ Menu **Atendimento** no Gestor: Kanban de clientes por etapa, origem de cada cli
 - Respostas manuais: `/api/whatsapp/send` (só admin, dentro da janela de 24h do WhatsApp).
 - Configuração e ligação na Meta (registro do número, inscrição do app e webhook): `/gestor/atendimento/configurar` → `/api/whatsapp/connect`.
 
+## Estoque de filamentos
+
+Menu **Filamentos** no Gestor: cada marca + material + cor com estoque em gramas (carretel de 1 kg), compras (opcionalmente lançadas no fluxo de caixa), ajustes pelo peso real e histórico.
+
+- Ficha do produto (Produtos → Editar → *Filamento por unidade*): gramas de cada filamento para 1 unidade.
+- Quando o pedido sai de *Aguardando*, o banco baixa o filamento pela ficha (uma vez só; gatilho `orders_consume_filaments`). No pedido dá para trocar a cor, corrigir os gramas, lançar consumo de itens sem ficha ou recalcular.
+- Abaixo do mínimo de cada filamento (padrão 300 g): aviso no Dashboard, no menu e no pedido.
+- Testes: `supabase/tests/50_filamentos.sql` e `tests/e2e/filamentos.mjs`.
+
 ## Configuração do Supabase
 
 1. Em **SQL Editor**, rode os arquivos de `supabase/migrations/` em ordem.
