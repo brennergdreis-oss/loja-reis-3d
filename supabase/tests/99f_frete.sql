@@ -110,3 +110,33 @@ do $$ declare r jsonb; begin
   raise notice 'ok - sem transportadora para o CEP, oferece retirada e avisa';
 end $$;
 reset role;
+
+-- Frete grátis
+update public._frete_resp set status = 200, content = '[
+  {"id": 1, "name": "PAC", "price": "21.90", "delivery_time": 6, "company": {"name": "Correios"}},
+  {"id": 31, "name": "Express", "price": "12.72", "delivery_time": 4, "company": {"name": "Loggi"}}]';
+set role anon;
+do $$ declare r jsonb; begin
+  if public.cep_uf('30140000') <> 'MG' or public.cep_uf('01310100') <> 'SP' or public.cep_uf('40000000') <> 'BA' or public.cep_uf('x') is not null then raise exception 'FALHOU - UF pelo CEP'; end if;
+  -- 3 canecas = 149,70: BH ainda paga
+  r := public.frete_cotar('30140000', '[{"product_id":"aaaaaaaa-0000-0000-0000-000000000002","qty":3}]');
+  if (r->'options')::text like '%motoboy%' or (r->'options'->0->>'price')::numeric = 0 then raise exception 'FALHOU - grátis abaixo de 150: %', r; end if;
+  -- 4 canecas = 199,60: BH ganha motoboy grátis primeiro; transportadora ainda paga
+  r := public.frete_cotar('30140000', '[{"product_id":"aaaaaaaa-0000-0000-0000-000000000002","qty":4}]');
+  if r->'options'->0->>'id' <> 'motoboy' or (r->'options'->0->>'price')::numeric <> 0 or (r->'options'->0->>'days')::int <> 3 then raise exception 'FALHOU - motoboy grátis em BH: %', r; end if;
+  if (r->'options'->1->>'price')::numeric = 0 then raise exception 'FALHOU - transportadora grátis abaixo de 200'; end if;
+  raise notice 'ok - BH: motoboy grátis a partir de R$ 150';
+  -- SP abaixo de 200: paga; sem motoboy
+  r := public.frete_cotar('01310100', '[{"product_id":"aaaaaaaa-0000-0000-0000-000000000002","qty":4}]');
+  if r::text like '%motoboy%' or (r->'options'->0->>'price')::numeric = 0 then raise exception 'FALHOU - SP abaixo de 200: %', r; end if;
+  -- SP com 5 canecas = 249,50: a mais barata grátis, a outra paga
+  r := public.frete_cotar('01310100', '[{"product_id":"aaaaaaaa-0000-0000-0000-000000000002","qty":5}]');
+  if r->'options'->0->>'company' <> 'Loggi' or (r->'options'->0->>'price')::numeric <> 0 or not (r->'options'->0->>'free')::boolean then raise exception 'FALHOU - mais barata grátis: %', r; end if;
+  if (r->'options'->1->>'price')::numeric = 0 then raise exception 'FALHOU - só a mais barata é grátis'; end if;
+  raise notice 'ok - a partir de R$ 200 a mais barata sai grátis no Sudeste';
+  -- Bahia: não está nos estados
+  r := public.frete_cotar('40000000', '[{"product_id":"aaaaaaaa-0000-0000-0000-000000000002","qty":5}]');
+  if (r->'options'->0->>'price')::numeric = 0 then raise exception 'FALHOU - grátis fora dos estados'; end if;
+  raise notice 'ok - fora de MG/SP/RJ/ES o frete é cobrado';
+end $$;
+reset role;

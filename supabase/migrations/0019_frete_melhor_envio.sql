@@ -6,6 +6,9 @@
 -- O token do Melhor Envio fica SÓ no banco (tabela de admin). A cotação é feita aqui dentro,
 -- pela extensão http do Supabase, então o token nunca chega ao navegador nem ao código do site.
 -- Peso do produto: o informado no produto; senão gramas de filamento + embalagem; senão o padrão.
+-- Frete grátis (Brenner, 19/12): a partir de R$ 200 em produtos, a opção mais barata sai grátis
+-- para MG, SP, RJ e ES. Em BH (CEP 30000-000 a 31999-999), a partir de R$ 150, entrega por
+-- motoboy grátis (o Brenner combina o motoboy). Tudo configurável no Gestor.
 -- =====================================================================
 
 do $$ begin
@@ -29,6 +32,12 @@ create table public.shipping_settings (
   declare_value boolean not null default true,     -- valor declarado (seguro) = preço dos produtos
   extra_days integer not null default 3 check (extra_days between 0 and 60),       -- prazo de produção somado (Brenner: 3 dias)
   extra_fee numeric(10,2) not null default 0 check (extra_fee between 0 and 1000), -- embalagem/manuseio somado
+  free_min numeric(10,2) check (free_min is null or free_min >= 0) default 200,   -- null = sem frete grátis
+  free_states text[] not null default array['MG','SP','RJ','ES'],
+  local_free_min numeric(10,2) check (local_free_min is null or local_free_min >= 0) default 150, -- null = sem motoboy grátis
+  local_cep_from text not null default '30000000' check (local_cep_from ~ '^\d{8}$'),
+  local_cep_to text not null default '31999999' check (local_cep_to ~ '^\d{8}$'),
+  local_label text not null default 'Entrega por motoboy em Belo Horizonte (combinamos pelo WhatsApp)',
   pickup_enabled boolean not null default true,
   pickup_label text not null default 'Retirar em Belo Horizonte (combinamos pelo WhatsApp)',
   last_quote_at timestamptz,
@@ -65,12 +74,37 @@ begin
       'application/json', p_body)::extensions.http_request) r;
 end $$;
 
+-- Estado (UF) pelo CEP, pelas faixas dos Correios.
+create or replace function public.cep_uf(p_cep text)
+returns text language sql immutable as $$
+  select case
+    when n between 1000000 and 19999999 then 'SP' when n between 20000000 and 28999999 then 'RJ'
+    when n between 29000000 and 29999999 then 'ES' when n between 30000000 and 39999999 then 'MG'
+    when n between 40000000 and 48999999 then 'BA' when n between 49000000 and 49999999 then 'SE'
+    when n between 50000000 and 56999999 then 'PE' when n between 57000000 and 57999999 then 'AL'
+    when n between 58000000 and 58999999 then 'PB' when n between 59000000 and 59999999 then 'RN'
+    when n between 60000000 and 63999999 then 'CE' when n between 64000000 and 64999999 then 'PI'
+    when n between 65000000 and 65999999 then 'MA' when n between 66000000 and 68899999 then 'PA'
+    when n between 68900000 and 68999999 then 'AP' when n between 69000000 and 69299999 then 'AM'
+    when n between 69300000 and 69399999 then 'RR' when n between 69400000 and 69899999 then 'AM'
+    when n between 69900000 and 69999999 then 'AC' when n between 70000000 and 72799999 then 'DF'
+    when n between 72800000 and 72999999 then 'GO' when n between 73000000 and 73699999 then 'DF'
+    when n between 73700000 and 76799999 then 'GO' when n between 76800000 and 76999999 then 'RO'
+    when n between 77000000 and 77999999 then 'TO' when n between 78000000 and 78899999 then 'MT'
+    when n between 79000000 and 79999999 then 'MS' when n between 80000000 and 87999999 then 'PR'
+    when n between 88000000 and 89999999 then 'SC' when n between 90000000 and 99999999 then 'RS'
+  end
+  from (select case when p_cep ~ '^\d{8}$' then p_cep::int end as n) x
+$$;
+
 -- O carrinho pergunta se o frete está ligado (sem expor nada de configuração interna).
 create or replace function public.frete_status()
 returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'enabled', s.enabled and coalesce(s.me_token, '') <> '' and s.origin_cep is not null,
-    'pickup_enabled', s.pickup_enabled, 'pickup_label', s.pickup_label)
+    'pickup_enabled', s.pickup_enabled, 'pickup_label', s.pickup_label,
+    'free_min', s.free_min, 'free_states', to_jsonb(s.free_states), 'local_free_min', s.local_free_min,
+    'local_cep_from', s.local_cep_from, 'local_cep_to', s.local_cep_to)
   from public.shipping_settings s where s.id = 1
 $$;
 
@@ -89,6 +123,11 @@ declare
   opts jsonb := '[]'::jsonb;
   o jsonb;
   pickup jsonb;
+  subtotal numeric := 0;
+  is_local boolean;
+  free_ok boolean;
+  local_free boolean;
+  extra jsonb := '[]'::jsonb;
 begin
   select * into s from public.shipping_settings where id = 1;
   if not (s.enabled and coalesce(s.me_token, '') <> '' and s.origin_cep is not null) then
@@ -127,6 +166,13 @@ begin
   if coalesce(n_found, 0) = 0 or n_found <> n_lines then
     return jsonb_build_object('ok', false, 'error', 'Algum produto do carrinho saiu da loja. Atualize a página.');
   end if;
+
+  -- Frete grátis: pelo total dos produtos (preço do banco, não o do navegador)
+  select coalesce(sum((x->>'quantity')::int * p.price), 0) into subtotal
+    from jsonb_array_elements(products) x join public.products p on p.id = (x->>'id')::uuid;
+  is_local := cep between s.local_cep_from and s.local_cep_to;
+  local_free := is_local and s.local_free_min is not null and subtotal >= s.local_free_min;
+  free_ok := s.free_min is not null and subtotal >= s.free_min and public.cep_uf(cep) = any (s.free_states);
 
   begin
     select * into res from public.frete_http_post(
@@ -169,16 +215,24 @@ begin
 
   update public.shipping_settings set last_quote_at = now(), last_error = null where id = 1;
 
+  -- A mais barata sai grátis
+  if free_ok and jsonb_array_length(opts) > 0 then
+    opts := jsonb_set(jsonb_set(opts, '{0,price}', '0'::jsonb), '{0,free}', 'true'::jsonb);
+  end if;
+  -- BH: motoboy grátis (prazo = produção)
+  if local_free then
+    extra := jsonb_build_array(jsonb_build_object('id', 'motoboy', 'name', s.local_label, 'company', '', 'price', 0, 'days', s.extra_days, 'free', true));
+  end if;
   if s.pickup_enabled then
     pickup := jsonb_build_array(jsonb_build_object('id', 'retirada', 'name', s.pickup_label, 'company', '', 'price', 0, 'days', null));
   else pickup := '[]'::jsonb;
   end if;
   if jsonb_array_length(opts) = 0 then
-    return jsonb_build_object('ok', jsonb_array_length(pickup) > 0, 'cep', cep, 'options', pickup,
-      'error', 'Nenhuma transportadora atende esse CEP pelo site. Combinamos a entrega pelo WhatsApp.');
+    return jsonb_build_object('ok', jsonb_array_length(extra || pickup) > 0, 'cep', cep, 'options', extra || pickup, 'subtotal', subtotal,
+      'error', case when jsonb_array_length(extra) = 0 then 'Nenhuma transportadora atende esse CEP pelo site. Combinamos a entrega pelo WhatsApp.' end);
   end if;
-  return jsonb_build_object('ok', true, 'cep', cep, 'options', opts || pickup);
+  return jsonb_build_object('ok', true, 'cep', cep, 'options', extra || opts || pickup, 'subtotal', subtotal);
 end $$;
 
 revoke execute on function public.frete_http_post(text, text, text) from public, anon, authenticated;
-grant execute on function public.frete_status(), public.frete_cotar(text, jsonb) to anon, authenticated;
+grant execute on function public.frete_status(), public.frete_cotar(text, jsonb), public.cep_uf(text) to anon, authenticated;

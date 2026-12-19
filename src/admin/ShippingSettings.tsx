@@ -8,6 +8,7 @@ import { useToast } from '../components/Toast'
 interface Settings {
   enabled: boolean; me_token: string | null; sandbox: boolean; origin_cep: string | null
   default_weight_g: number; packaging_g: number; default_length_cm: number; default_width_cm: number; default_height_cm: number
+  free_min: number | null; free_states: string[]; local_free_min: number | null; local_cep_from: string; local_cep_to: string; local_label: string
   declare_value: boolean; extra_days: number; extra_fee: number; pickup_enabled: boolean; pickup_label: string
   last_quote_at: string | null; last_error: string | null
 }
@@ -33,7 +34,9 @@ export default function ShippingSettings() {
     if (error) return toast(friendlyError(error), 'error')
     const d = data as Settings
     setS(d)
-    const form: Record<string, string> = { origin_cep: d.origin_cep ? fmtCep(d.origin_cep) : '', pickup_label: d.pickup_label }
+    const form: Record<string, string> = { origin_cep: d.origin_cep ? fmtCep(d.origin_cep) : '', pickup_label: d.pickup_label,
+      free_min: d.free_min == null ? '' : String(d.free_min).replace('.', ','), local_free_min: d.local_free_min == null ? '' : String(d.local_free_min).replace('.', ','),
+      free_states: d.free_states.join(', '), local_cep_from: fmtCep(d.local_cep_from), local_cep_to: fmtCep(d.local_cep_to), local_label: d.local_label }
     for (const [k] of NUM) form[k] = String(d[k]).replace('.', ',')
     setF(form)
     setFlags({ enabled: d.enabled, sandbox: d.sandbox, declare_value: d.declare_value, pickup_enabled: d.pickup_enabled })
@@ -50,6 +53,19 @@ export default function ShippingSettings() {
       if (Number.isNaN(n) || n < 0) return toast(`Valor inválido em "${label}".`, 'error')
       row[k] = ['extra_days', 'default_weight_g', 'packaging_g'].includes(k) ? Math.round(n) : n
     }
+    for (const [k, label] of [['free_min', 'Frete grátis a partir de'], ['local_free_min', 'Motoboy grátis a partir de']] as const) {
+      if (!f[k].trim()) { row[k] = null; continue }
+      const n = parseNumber(f[k])
+      if (Number.isNaN(n) || n < 0) return toast(`Valor inválido em "${label}".`, 'error')
+      row[k] = n
+    }
+    const states = f.free_states.toUpperCase().split(/[^A-Z]+/).filter(Boolean)
+    if (states.some(x => x.length !== 2)) return toast('Estados do frete grátis: use as siglas, ex.: MG, SP, RJ, ES.', 'error')
+    row.free_states = [...new Set(states)]
+    const from = f.local_cep_from.replace(/\D/g, ''), to = f.local_cep_to.replace(/\D/g, '')
+    if (from.length !== 8 || to.length !== 8 || from > to) return toast('Faixa de CEP da entrega local inválida.', 'error')
+    row.local_cep_from = from; row.local_cep_to = to
+    row.local_label = f.local_label.trim() || 'Entrega por motoboy'
     if (token.trim()) row.me_token = token.trim()
     if (row.enabled && !(token.trim() || s?.me_token)) return toast('Cole o token do Melhor Envio para ligar o frete.', 'error')
     if (row.enabled && !cep) return toast('Informe o CEP de onde as encomendas saem.', 'error')
@@ -92,6 +108,12 @@ export default function ShippingSettings() {
         </label>
         <label>CEP de onde as encomendas saem<input inputMode="numeric" placeholder="00000-000" value={f.origin_cep ?? ''} onChange={e => setF({ ...f, origin_cep: e.target.value })} /></label>
         {NUM.map(num)}
+        <label>Frete grátis a partir de (R$, vazio = não oferece)<input inputMode="decimal" value={f.free_min ?? ''} onChange={e => setF({ ...f, free_min: e.target.value })} /></label>
+        <label>Estados com frete grátis<input placeholder="MG, SP, RJ, ES" value={f.free_states ?? ''} onChange={e => setF({ ...f, free_states: e.target.value })} /></label>
+        <label>Motoboy grátis a partir de (R$, vazio = não oferece)<input inputMode="decimal" value={f.local_free_min ?? ''} onChange={e => setF({ ...f, local_free_min: e.target.value })} /></label>
+        <label>CEPs do motoboy: de<input inputMode="numeric" value={f.local_cep_from ?? ''} onChange={e => setF({ ...f, local_cep_from: e.target.value })} /></label>
+        <label>até<input inputMode="numeric" value={f.local_cep_to ?? ''} onChange={e => setF({ ...f, local_cep_to: e.target.value })} /></label>
+        <label>Nome da entrega por motoboy<input value={f.local_label ?? ''} onChange={e => setF({ ...f, local_label: e.target.value })} /></label>
         <label>Nome da retirada<input value={f.pickup_label ?? ''} onChange={e => setF({ ...f, pickup_label: e.target.value })} /></label>
       </div>
       <div className="form-grid">
@@ -102,6 +124,8 @@ export default function ShippingSettings() {
       </div>
       <p className="muted small">
         Como gerar o token: entre em melhorenvio.com.br, vá em Integrações → Permissões de acesso → Gerar novo token, marque a permissão <b>shipping-calculate</b> e copie o token. Ele fica guardado só no banco da loja.
+        Frete grátis: a partir do valor, a opção mais barata sai grátis nos estados escolhidos. Nos CEPs do motoboy (padrão: Belo Horizonte),
+        a partir do valor aparece a entrega por motoboy grátis, que você combina. O carrinho mostra "Faltam R$ X para o frete grátis".
         Peso e medidas de cada peça podem ser informados no produto; sem isso, uso o filamento da ficha + a embalagem, ou o pacote padrão.
       </p>
       {s.last_error && <p className="alert error small">Último erro: {s.last_error}</p>}

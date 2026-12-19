@@ -5,7 +5,7 @@ import type { Product } from '../lib/types'
 import { money, waLink } from '../lib/format'
 import { ProductImage } from '../components/ProductImage'
 import { useStoreSettings } from '../lib/useStoreSettings'
-import { cartMessage, fmtCep, MAX_QTY, shipDays, shipLabel, useCart, type ShipOption } from '../lib/cart'
+import { cartMessage, fmtCep, freeShippingHint, MAX_QTY, shipDays, shipLabel, useCart, type FreeRules, type ShipOption } from '../lib/cart'
 
 const CEP_KEY = 'reis3d-cep'
 interface Quote { sig: string; cep: string; options: ShipOption[]; note: string | null }
@@ -17,6 +17,7 @@ export default function CartPage() {
   const [sent, setSent] = useState(false)
   // Frete (Melhor Envio): só aparece quando está ligado no Gestor
   const [freteOn, setFreteOn] = useState(false)
+  const [freeRules, setFreeRules] = useState<FreeRules | null>(null)
   const [cep, setCep] = useState(() => { try { return localStorage.getItem(CEP_KEY) ?? '' } catch { return '' } })
   const [quote, setQuote] = useState<Quote | null>(null)
   const [chosen, setChosen] = useState<string | null>(null)
@@ -24,7 +25,11 @@ export default function CartPage() {
   const [quoteError, setQuoteError] = useState<string | null>(null)
 
   useEffect(() => {
-    supabase.rpc('frete_status').then(({ data }) => setFreteOn(!!(data as { enabled?: boolean } | null)?.enabled))
+    supabase.rpc('frete_status').then(({ data }) => {
+      const d = data as (FreeRules & { enabled?: boolean }) | null
+      setFreteOn(!!d?.enabled)
+      if (d?.enabled) setFreeRules({ free_min: d.free_min, free_states: d.free_states ?? [], local_free_min: d.local_free_min, local_cep_from: d.local_cep_from, local_cep_to: d.local_cep_to })
+    })
   }, [])
 
   useEffect(() => { document.title = `Carrinho | ${s.store_name}` }, [s])
@@ -75,6 +80,9 @@ export default function CartPage() {
     setChosen(options[0].id) // a mais barata já vem marcada
   }
 
+  const savedCep = cep.replace(/\D/g, '')
+  const hint = freeRules ? freeShippingHint(freeRules, cart.total, validQuote?.cep ?? (savedCep.length === 8 ? savedCep : null)) : null
+
   const msg = cartMessage(cart.items, cart.total, 'reis3d.com.br', ship)
 
   if (cart.items.length === 0) {
@@ -122,6 +130,7 @@ export default function CartPage() {
         <div className="cart-total-row"><span>Total dos produtos</span><strong className={ship ? '' : 'price big'}>{money(cart.total)}</strong></div>
         {freteOn && (
           <div className="cart-ship">
+            {hint && <p className="free-hint">🚚 {hint}</p>}
             <form className="cart-cep" onSubmit={calcFrete}>
               <label>Calcular frete
                 <input inputMode="numeric" autoComplete="postal-code" placeholder="CEP" maxLength={9} value={cep}
@@ -140,7 +149,8 @@ export default function CartPage() {
                   <label key={o.id} className={`ship-option${chosen === o.id ? ' on' : ''}`}>
                     <input type="radio" name="frete" checked={chosen === o.id} onChange={() => setChosen(o.id)} />
                     <span className="ship-name">{shipLabel(o)}
-                      {n === 0 && o.id !== 'retirada' && <span className="tag tag-green">Mais barato</span>}
+                      {o.free ? <span className="tag tag-green">Frete grátis</span>
+                        : n === 0 && o.id !== 'retirada' && <span className="tag tag-green">Mais barato</span>}
                       {o.days != null && <span className="muted small">Chega em até {shipDays(o.days)} (já com a produção)</span>}
                     </span>
                     <strong>{o.price > 0 ? money(o.price) : 'Grátis'}</strong>

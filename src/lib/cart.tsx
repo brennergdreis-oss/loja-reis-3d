@@ -85,12 +85,31 @@ export function useCart(): CartApi {
 export const CART_MARKER = 'Pedido feito no carrinho do site'
 
 /** Opção de entrega cotada no carrinho (Melhor Envio) ou retirada. */
-export interface ShipOption { id: string; name: string; company: string; price: number; days: number | null }
+export interface ShipOption { id: string; name: string; company: string; price: number; days: number | null; free?: boolean }
 export interface ChosenShipping extends ShipOption { cep: string }
 
 export const fmtCep = (cep: string) => cep.replace(/^(\d{5})(\d{3})$/, '$1-$2')
 export const shipLabel = (o: ShipOption) => o.id === 'retirada' ? o.name : [o.company, o.name].filter(Boolean).join(' ')
 export const shipDays = (d: number | null) => d == null ? '' : `${d} ${d === 1 ? 'dia útil' : 'dias úteis'}`
+
+/** Regras de frete grátis vindas do Gestor (frete_status). */
+export interface FreeRules { free_min: number | null; free_states: string[]; local_free_min: number | null; local_cep_from: string; local_cep_to: string }
+
+/** Frase "Faltam R$ X para o frete grátis" pelo total dos produtos (e pelo CEP, se já souber). */
+export function freeShippingHint(r: FreeRules, total: number, cep: string | null): string | null {
+  const states = r.free_states.length ? r.free_states.join(', ').replace(/, ([^,]*)$/, ' e $1') : ''
+  const isLocal = cep ? cep >= r.local_cep_from && cep <= r.local_cep_to : null
+  const local = r.local_free_min != null ? Number(r.local_free_min) : null
+  const far = r.free_min != null && states ? Number(r.free_min) : null
+  const parts: string[] = []
+  if (local != null && isLocal !== false) {
+    parts.push(total >= local ? 'Em Belo Horizonte a entrega por motoboy já é grátis.' : `Faltam ${money(local - total)} para entrega grátis por motoboy em Belo Horizonte.`)
+  }
+  if (far != null && (isLocal !== true || local == null)) {
+    parts.push(total >= far ? `Frete grátis na opção mais barata para ${states}.` : `Faltam ${money(far - total)} para frete grátis em ${states}.`)
+  }
+  return parts.length ? parts.join(' ') : null
+}
 
 /** Mensagem que vai pronta para o WhatsApp da loja ao finalizar o carrinho. */
 export function cartMessage(items: CartItem[], total: number, site: string, ship?: ChosenShipping | null): string {
@@ -105,7 +124,7 @@ export function cartMessage(items: CartItem[], total: number, site: string, ship
   if (ship) {
     tail += ship.id === 'retirada'
       ? `\nEntrega: ${ship.name}`
-      : `\nFrete: ${shipLabel(ship)}, ${money(ship.price)}${ship.days != null ? ` (até ${shipDays(ship.days)}, já com a produção)` : ''} para o CEP ${fmtCep(ship.cep)}`
+      : `\nFrete: ${shipLabel(ship)}, ${ship.price > 0 ? money(ship.price) : 'grátis'}${ship.days != null ? ` (até ${shipDays(ship.days)}, já com a produção)` : ''} para o CEP ${fmtCep(ship.cep)}`
     tail += `\n*Total com entrega: ${money(Math.round((total + ship.price) * 100) / 100)}*`
   }
   return `Olá! Quero finalizar meu pedido:\n\n${lines.join('\n')}\n\n${tail}\n\n${CART_MARKER} ${site}`
