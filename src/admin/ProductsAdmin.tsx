@@ -13,9 +13,10 @@ type Draft = {
   available: boolean; published: boolean; makerworld_url: string; image_path: string | null
   filaments: { filament_id: string; grams: string }[]
   parts: { id?: string; name: string; filament_id: string }[]
-  option_label: string; option_values: string
+  option_label: string
+  options: { name: string; image_path: string | null; file?: File; preview?: string }[]
 }
-const empty: Draft = { name: '', description: '', price: '', category_id: '', available: true, published: true, makerworld_url: '', image_path: null, filaments: [], parts: [], option_label: '', option_values: '' }
+const empty: Draft = { name: '', description: '', price: '', category_id: '', available: true, published: true, makerworld_url: '', image_path: null, filaments: [], parts: [], option_label: '', options: [] }
 
 export default function ProductsAdmin() {
   const toast = useToast()
@@ -114,7 +115,7 @@ export default function ProductsAdmin() {
                 makerworld_url: p.makerworld_url ?? '', image_path: p.image_path,
                 filaments: recipes.filter(r => r.product_id === p.id).map(r => ({ filament_id: r.filament_id, grams: String(r.grams).replace('.', ',') })),
                 parts: parts.filter(x => x.product_id === p.id).map(x => ({ id: x.id, name: x.name, filament_id: x.filament_id ?? '' })),
-                option_label: p.option_label ?? '', option_values: (p.option_values ?? []).join('\n'),
+                option_label: p.option_label ?? '', options: (p.option_values ?? []).map(name => ({ name, image_path: p.option_images?.[name] ?? null })),
               })}>Editar</button>
               <button className="btn btn-outline" disabled={!p.image_path} title={p.image_path ? 'Publicar no Instagram' : 'Adicione uma foto para publicar'} onClick={() => setIgProduct({ product: p, mode: 'feed' })}>Instagram</button>
               <button className="btn btn-outline" disabled={!p.image_path} title={p.image_path ? 'Publicar como Story no Instagram' : 'Adicione uma foto para publicar'} onClick={() => setIgProduct({ product: p, mode: 'story' })}>Story</button>
@@ -157,10 +158,12 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
     const prt = d.parts.map(x => ({ ...x, name: x.name.trim() }))
     if (prt.some(x => !x.name)) return setError('Dê um nome para cada parte (ex.: Parte branca) ou remova a linha vazia.')
     if (prt.length === 1) return setError('Com uma parte só, o produto é peça inteira: remova a linha ou acrescente as outras partes.')
-    const optValues = [...new Set(d.option_values.split('\n').map(x => x.trim()).filter(Boolean))]
+    const opts = d.options.map(o => ({ ...o, name: o.name.trim() })).filter(o => o.name || o.file || o.image_path)
     const optLabel = d.option_label.trim()
-    if (optValues.length && !optLabel) return setError('Informe o que o cliente escolhe (ex.: Clube).')
-    if (optLabel && !optValues.length) return setError(`Escreva as opções de ${optLabel.toLowerCase()}, uma por linha, ou apague o campo "O cliente escolhe".`)
+    if (opts.some(o => !o.name)) return setError('Escreva o nome de cada opção (ex.: Cruzeiro) ou remova a linha.')
+    if (new Set(opts.map(o => o.name.toLowerCase())).size !== opts.length) return setError('Há opções repetidas na escolha do cliente.')
+    if (opts.length && !optLabel) return setError('Informe o que o cliente escolhe (ex.: Clube).')
+    if (optLabel && !opts.length) return setError(`Acrescente as opções de ${optLabel.toLowerCase()} ou apague o campo "O cliente escolhe".`)
     setBusy(true)
     try {
       let image_path = removePhoto ? null : d.image_path
@@ -172,17 +175,30 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
         if (up.error) throw up.error
         image_path = uploaded
       }
+      // fotos das opções (ex.: uma foto por clube)
+      const optionImages: Record<string, string> = {}
+      const newOptionPhotos: string[] = []
+      for (const o of opts) {
+        if (o.file) {
+          const blob = await compressImage(o.file)
+          const path = `produtos/${crypto.randomUUID()}.jpg`
+          const up = await supabase.storage.from(IMAGE_BUCKET).upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' })
+          if (up.error) { if (newOptionPhotos.length) await supabase.storage.from(IMAGE_BUCKET).remove(newOptionPhotos); throw up.error }
+          newOptionPhotos.push(path); optionImages[o.name] = path
+        } else if (o.image_path) optionImages[o.name] = o.image_path
+      }
       const row = {
         name: d.name.trim(), description: d.description.trim() || null, price: Math.round(price * 100) / 100,
         category_id: d.category_id || null, available: d.available, published: d.published,
         makerworld_url: mw || null, image_path,
-        option_label: optValues.length ? optLabel : null, option_values: optValues,
+        option_label: opts.length ? optLabel : null, option_values: opts.map(o => o.name), option_images: optionImages,
       }
       const res = d.id
         ? await supabase.from('products').update(row).eq('id', d.id).select('id').single()
         : await supabase.from('products').insert(row).select('id').single()
       if (res.error) {
-        if (uploaded) await supabase.storage.from(IMAGE_BUCKET).remove([uploaded])
+        const orphan = [...(uploaded ? [uploaded] : []), ...newOptionPhotos]
+        if (orphan.length) await supabase.storage.from(IMAGE_BUCKET).remove(orphan)
         throw res.error
       }
       // ficha de filamento (gramas por unidade, usada para baixar o estoque nos pedidos)
@@ -211,6 +227,9 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
       }
       // remove a foto antiga só depois de salvar com sucesso
       if (d.image_path && d.image_path !== image_path) await supabase.storage.from(IMAGE_BUCKET).remove([d.image_path])
+      const kept = new Set(Object.values(optionImages))
+      const oldOptionPhotos = draft.options.map(o => o.image_path).filter((x): x is string => !!x && !kept.has(x))
+      if (oldOptionPhotos.length) await supabase.storage.from(IMAGE_BUCKET).remove(oldOptionPhotos)
       toast(d.id ? 'Produto atualizado.' : 'Produto cadastrado.')
       onSaved()
     } catch (err) {
@@ -255,9 +274,33 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
         <label>Link do MakerWorld (opcional)<input type="url" placeholder="https://makerworld.com/..." value={d.makerworld_url} onChange={e => set('makerworld_url', e.target.value)} /></label>
         <fieldset className="panel">
           <legend>Escolha do cliente (opcional)</legend>
-          <p className="muted small" style={{ marginTop: 0 }}>Para um produto com várias versões e uma foto só (ex.: Caneca personalizada de clubes). Na loja, o cliente escolhe uma opção antes de pedir, e ela vai escrita na mensagem do WhatsApp.</p>
+          <p className="muted small" style={{ marginTop: 0 }}>Para um produto com várias versões (ex.: Caneca personalizada de clubes). Na loja aparece um produto só; o cliente escolhe a opção, a foto troca para a da opção e a escolha vai escrita na mensagem do WhatsApp.</p>
           <label>O cliente escolhe<input placeholder="Ex.: Clube" value={d.option_label} onChange={e => set('option_label', e.target.value)} /></label>
-          <label>Opções (uma por linha)<textarea rows={5} placeholder={'Ex.:\nCruzeiro\nAtlético'} value={d.option_values} onChange={e => set('option_values', e.target.value)} /></label>
+          <div className="fil-rows">
+            {d.options.map((o, i) => (
+              <div key={i} className="fil-row option-row">
+                {o.preview ? <img src={o.preview} alt="" className="option-thumb" /> : <ProductImage path={o.image_path} alt="" className="option-thumb" />}
+                <label>Opção {i + 1}<input value={o.name} placeholder="Ex.: Cruzeiro" onChange={e => set('options', d.options.map((y, j) => j === i ? { ...y, name: e.target.value } : y))} /></label>
+                <div className="row-actions">
+                  <label className="btn btn-outline">{o.preview || o.image_path ? 'Trocar foto' : 'Foto'}
+                    <input type="file" accept="image/*" hidden onChange={e => {
+                      const f = e.target.files?.[0]; if (!f) return
+                      set('options', d.options.map((y, j) => j === i ? { ...y, file: f, preview: URL.createObjectURL(f) } : y))
+                    }} /></label>
+                  <button type="button" className="btn btn-danger-outline" onClick={() => set('options', d.options.filter((_, j) => j !== i))}>Remover</button>
+                </div>
+              </div>))}
+          </div>
+          <div className="row-actions" style={{ marginTop: 8 }}>
+            <button type="button" className="btn btn-outline" onClick={() => set('options', [...d.options, { name: '', image_path: null }])}>+ Opção</button>
+            <label className="btn btn-outline">+ Várias fotos de uma vez
+              <input type="file" accept="image/*" multiple hidden onChange={e => {
+                const files = [...(e.target.files ?? [])]; if (!files.length) return
+                set('options', [...d.options, ...files.map(f => ({ name: optionNameFromFile(f.name), image_path: null, file: f, preview: URL.createObjectURL(f) }))])
+                e.target.value = ''
+              }} /></label>
+          </div>
+          <p className="muted small">Com "Várias fotos de uma vez", cada foto vira uma opção com o nome tirado do arquivo (confira os nomes antes de salvar).</p>
         </fieldset>
         <fieldset className="panel">
           <legend>Filamento por unidade</legend>
@@ -308,4 +351,11 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
       </form>
     </div>
   )
+}
+
+/** "caneca-sao-paulo-estadio-v2.jpg" -> "Sao Paulo" (sugestão; o Brenner corrige o nome antes de salvar) */
+function optionNameFromFile(file: string) {
+  const base = file.replace(/\.[^.]+$/, '').replace(/[-_]v\d+$/i, '').split(/[-_ ]+/)
+    .filter(w => !/^(caneca|copo|estadio|foto|img|v\d+)$/i.test(w))
+  return base.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
 }

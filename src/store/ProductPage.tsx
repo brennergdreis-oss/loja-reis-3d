@@ -53,7 +53,7 @@ export default function ProductPage() {
     <article className="product-page">
       <Link to="/" className="back">← Voltar ao catálogo</Link>
       <div className="product-layout">
-        <div className="product-photo"><ProductImage path={p.image_path} alt={p.name} /></div>
+        <div className="product-photo"><ProductImage path={(choice && p.option_images?.[choice]) || p.image_path || (options.length ? p.option_images?.[options[0]] ?? null : null)} alt={choice ? `${p.name} - ${choice}` : p.name} /></div>
         <div className="product-details">
           {cat && <Link className="chip small" to={`/?categoria=${cat.slug}`}>{cat.name}</Link>}
           <h1>{p.name}</h1>
@@ -66,6 +66,16 @@ export default function ProductPage() {
                 <option value="">Selecione...</option>
                 {options.map(o => <option key={o} value={o}>{o}</option>)}
               </select>
+              {options.some(o => p.option_images?.[o]) && (
+                <div className="option-thumbs" role="list">
+                  {options.filter(o => p.option_images?.[o]).map(o => (
+                    <button type="button" key={o} role="listitem" className={`option-thumb-btn ${choice === o ? 'active' : ''}`} title={o}
+                      onClick={e => { e.preventDefault(); setChoice(o); setNeedChoice(false) }}>
+                      <ProductImage path={p.option_images![o]} alt={o} />
+                      <span>{o}</span>
+                    </button>))}
+                </div>
+              )}
               {needChoice && !choice && <span className="field-error">Escolha o {label.toLowerCase()} para fazer o pedido.</span>}
             </label>
           )}

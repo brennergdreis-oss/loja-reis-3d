@@ -327,3 +327,10 @@ code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; word-break: br
 .option-pick select { font-size: 1rem; padding: 10px; }
 .option-pick select[aria-invalid="true"] { border-color: #c0392b; }
 .field-error { color: #c0392b; font-weight: 500; font-size: .85rem; }
+.option-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; margin-top: 4px; }
+.option-thumb-btn { display: grid; gap: 4px; padding: 4px; border: 2px solid transparent; border-radius: 10px; background: #fff; cursor: pointer; font-size: .72rem; font-weight: 600; text-align: center; }
+.option-thumb-btn img, .option-thumb-btn .img-placeholder { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
+.option-thumb-btn.active { border-color: var(--primary, #1f6feb); }
+.option-row { align-items: end; }
+.option-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; flex: none; }
+.option-thumb.img-placeholder span, .option-thumb.img-placeholder svg { display: none; }
