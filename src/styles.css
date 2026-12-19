@@ -361,6 +361,17 @@ code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; word-break: br
 .cart-total-row { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
 .cart-total-row .price.big { margin: 0; }
 .cart-finish { width: 100%; }
+.cart-ship { display: grid; gap: 8px; border-top: 1px solid var(--border); padding-top: 10px; }
+.cart-cep { display: flex; gap: 8px; align-items: flex-end; }
+.cart-cep label { flex: 1; display: grid; gap: 4px; font-weight: 600; }
+.cart-cep input { width: 100%; margin: 0; }
+.cart-cep .btn { margin: 0; }
+.ship-options { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+.ship-option { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.ship-option.on { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand); }
+.ship-name { display: grid; gap: 2px; }
+.ship-name .tag { justify-self: start; cursor: default; }
 .cart-sent { display: grid; gap: 8px; background: var(--green-bg); color: #14532d; border-radius: 10px; padding: 12px; }
 .cart-sent p { margin: 0; }
 @media (max-width: 640px) {
@@ -369,3 +380,4 @@ code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; word-break: br
   .cart-qty, .cart-line-total { grid-column: 2; justify-self: start; }
   .cart-line-total { justify-items: start; grid-auto-flow: column; align-items: center; gap: 12px; }
 }
+.ship-option input { accent-color: var(--brand); }
