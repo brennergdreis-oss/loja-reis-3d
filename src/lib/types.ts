@@ -93,3 +93,26 @@ export interface OrderPart {
   started_at: string | null; finished_at: string | null; notes: string | null; updated_at: string
 }
 export interface OrderPartsProgress { order_id: string; parts: number; ready: number; printing: number; multipart: boolean }
+
+export interface OrderPrintCost {
+  id: string; order_id: string; order_part_id: string | null; print_job_id: string; qty: number | null; label: string | null
+  title: string | null; printer_name: string | null; status: 'concluida' | 'falhou'; ended_at: string | null; missing_price: boolean
+  share: number; grams: number; hours: number; filament_cost: number; machine_cost: number; cost: number
+}
+export interface OrderProfit {
+  order_id: string; number: number; status: OrderStatus; created_at: string; customer_name: string; total: number
+  fee: number; tax: number; prints: number; failed_prints: number; grams: number; failed_grams: number; hours: number
+  filament_cost: number; machine_cost: number; failed_cost: number; real_cost: number; missing_price: boolean
+  estimated_cost: number | null; items_without_cost: number; real_profit: number | null; estimated_profit: number | null
+}
+export interface WeeklyReport {
+  start: string; end: string
+  sales: { orders: number; total: number; items: number; prev_orders: number; prev_total: number; received: number
+    fees: number; tax: number; real_orders: number; estimated_orders: number; no_cost_orders: number; cost: number; profit: number }
+  orders: { id: string; number: number; customer: string; status: OrderStatus; total: number; cost: number | null; cost_kind: 'real' | 'estimado' | null; profit: number | null }[]
+  top_products: { name: string; qty: number; revenue: number }[]
+  filament: { prints: number; failed: number; grams: number; failed_grams: number; hours: number; cost: number; failed_cost: number
+    missing_price: boolean; unlinked_prints: number; by_filament: { name: string; grams: number; failed_grams: number }[]; bought_g: number; bought_cost: number }
+  receivables: { orders: number; total: number; overdue_orders: number; overdue_total: number; customers: { id: string; name: string; orders: number; total: number }[] }
+  hour_cost: number | null; default_g_cost: number | null
+}

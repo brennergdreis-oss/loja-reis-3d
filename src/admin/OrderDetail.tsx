@@ -11,6 +11,7 @@ import { useToast } from '../components/Toast'
 import { OrderFilaments } from './OrderFilaments'
 import { OrderParts } from './OrderParts'
 import { OrderNotices } from './OrderNotices'
+import { OrderProfit } from './OrderProfit'
 
 export default function OrderDetail() {
   const { id } = useParams()
@@ -23,6 +24,7 @@ export default function OrderDetail() {
   const [events, setEvents] = useState<OrderEvent[]>([])
   const [dialog, setDialog] = useState<null | 'payment' | 'mark_paid'>(null)
   const [busy, setBusy] = useState(false)
+  const [loads, setLoads] = useState(0)
 
   async function load() {
     const [a, b, c, d] = await Promise.all([
@@ -35,7 +37,7 @@ export default function OrderDetail() {
     if (err) return toast(friendlyError(err), 'error')
     if (!a.data) { toast('Pedido não encontrado.', 'error'); nav('/gestor/pedidos'); return }
     const ord = a.data as OrderV
-    setO(ord); setItems(b.data as OrderItem[]); setPayments(c.data as Payment[]); setEvents(d.data as OrderEvent[])
+    setO(ord); setLoads(n => n + 1); setItems(b.data as OrderItem[]); setPayments(c.data as Payment[]); setEvents(d.data as OrderEvent[])
     const cu = await supabase.from('customers').select('*').eq('id', ord.customer_id).single()
     if (!cu.error) setCustomer(cu.data as Customer)
   }
@@ -156,6 +158,8 @@ export default function OrderDetail() {
           <tr className="total-row"><td colSpan={4} className="r">Total</td><td className="r">{money(o.total)}</td></tr>
         </tbody>
       </table></div>
+
+      <OrderProfit orderId={o.id} reloadKey={String(loads)} />
 
       <OrderFilaments orderId={o.id} status={o.status} items={items} reloadKey={`${o.status}|${o.updated_at}`} />
 

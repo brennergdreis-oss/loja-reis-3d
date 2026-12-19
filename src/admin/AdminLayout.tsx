@@ -9,6 +9,7 @@ import { notifyKick } from '../lib/whatsapp'
 // Apenas módulos já implementados aparecem aqui (sem botões decorativos).
 const NAV = [
   { to: '/gestor/dashboard', label: 'Dashboard' },
+  { to: '/gestor/relatorio', label: 'Relatório semanal' },
   { to: '/gestor/atendimento', label: 'Atendimento' },
   { to: '/gestor/precificacao', label: 'Precificação' },
   { to: '/gestor/produtos', label: 'Produtos' },

@@ -306,3 +306,18 @@ code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; word-break: br
 .queue-parts { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 3px; font-size: .9rem; }
 .queue-parts a { color: var(--blue); font-weight: 600; }
 .queue-checks { display: grid; gap: 6px; max-height: 300px; overflow: auto; margin-bottom: 10px; }
+.alert.warn { background: var(--yellow-bg); color: #713f12; }
+
+/* Relatório semanal */
+.report-week { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.report-week strong { min-width: 190px; text-align: center; }
+.bar-list { display: grid; gap: 6px; }
+.bar-row { display: grid; grid-template-columns: minmax(120px, 1fr) 2fr auto; gap: 10px; align-items: center; font-size: .9rem; }
+.bar-track { height: 10px; background: #e2e8f0; border-radius: 6px; overflow: hidden; display: flex; }
+.bar-fill { height: 100%; background: var(--blue); }
+.bar-fill.fail { background: var(--red); }
+@media print {
+  .sidebar, .admin-topbar, .no-print { display: none !important; }
+  .admin-main { margin: 0 !important; }
+  .panel, .stat { box-shadow: none !important; border: 1px solid #ddd; break-inside: avoid; }
+}

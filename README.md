@@ -69,6 +69,14 @@ Menu **Marketplaces**: uma aba por plataforma (e "+ Plataforma" para outras, sem
 - **Repasse** (`marketplace_mark_received`): registrado à mão; entra a venda e sai a tarifa no fluxo de caixa. Nada vira Pago sozinho.
 - Migração `0012_marketplaces.sql`. Testes: `supabase/tests/97_marketplaces.sql` e `tests/e2e/marketplaces.mjs`.
 
+## Lucro real por pedido e relatório semanal
+
+- **Custo de cada impressão** (`print_job_costs`): gramas reais de cada cor (falha conta só o que gastou) × preço do grama + horas de impressora × custo da hora. Preço do grama = média das compras do filamento com valor; sem compra com valor, "Preço do filamento (R$/kg)" de Configurações. Custo da hora = consumo (W) × energia (R$/kWh) + valor da impressora ÷ vida útil (Configurações). Horas: Bambu pelo início/fim reais; Kobra X pelo tempo do fatiador (× % impresso na falha); impressão registrada à mão não tem tempo.
+- **Impressões de cada pedido** (`order_print_jobs`): gravadas sozinhas quando uma parte do pedido é ligada a uma impressão (e mantidas depois que ela termina ou falha); ligação desfeita antes de terminar sai. Impressão já terminada (ex.: uma falha) pode ser ligada à mão: no pedido ("+ Ligar impressão") ou em Impressoras ("Custo para pedido"). Mesa com peças de vários pedidos: custo dividido pelas unidades (`order_print_costs`).
+- **Lucro do pedido** (`order_profit_v`, painel no pedido): real = total − tarifa da plataforma − imposto − impressões (falhas incluídas); sem impressão ligada, estimado pela Precificação dos produtos.
+- **Relatório semanal** (`weekly_report(data)`, tela `/gestor/relatorio`): segunda a domingo (Brasília); vendas (pedidos criados na semana, comparação com a anterior, recebido, custo e lucro), mais vendidos, filamento gasto por cor com falhas, tempo e custo das impressoras, compras de filamento, contas a receber hoje. Botões "Copiar resumo" (texto para WhatsApp) e "Imprimir / PDF".
+- Migração `0014_lucro_real.sql`. Testes: `supabase/tests/99_lucro_real.sql` e `tests/e2e/lucro.mjs`.
+
 ## Configuração do Supabase
 
 1. Em **SQL Editor**, rode os arquivos de `supabase/migrations/` em ordem.

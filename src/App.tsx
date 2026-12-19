@@ -31,6 +31,7 @@ const Printers = lazy(() => import('./admin/Printers'))
 const Production = lazy(() => import('./admin/Production'))
 const Marketplaces = lazy(() => import('./admin/Marketplaces'))
 const MarketplaceReturn = lazy(() => import('./admin/MarketplaceReturn'))
+const WeeklyReport = lazy(() => import('./admin/WeeklyReport'))
 import { AuthProvider } from './lib/auth'
 import { ToastProvider } from './components/Toast'
 import { supabaseConfigured } from './lib/supabase'
@@ -54,6 +55,7 @@ export default function App() {
             <Route path="gestor" element={<AdminLayout />}>
               <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard" element={<Dashboard />} />
+              <Route path="relatorio" element={<WeeklyReport />} />
               <Route path="atendimento" element={<Atendimento />} />
               <Route path="atendimento/configurar" element={<WhatsAppSettings />} />
               <Route path="atendimento/:id" element={<Conversa />} />

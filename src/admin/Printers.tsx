@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { parseNumber } from '../lib/format'
+import { money, parseNumber } from '../lib/format'
 import { Link } from 'react-router-dom'
 import { supabase, friendlyError } from '../lib/supabase'
 import type { FilamentV, OrderPart, PrintJob, PrintJobLine, PrinterSettings } from '../lib/types'
@@ -32,6 +32,9 @@ export default function Printers() {
   const [manual, setManual] = useState(false)
   const [linked, setLinked] = useState<LinkedPart[]>([])
   const [linking, setLinking] = useState<PrintJob | null>(null)
+  const [costLinks, setCostLinks] = useState<CostLink[]>([])
+  const [costs, setCosts] = useState<Record<string, number>>({})
+  const [costFor, setCostFor] = useState<PrintJob | null>(null)
 
   async function load() {
     const [st, j, f] = await Promise.all([
@@ -47,7 +50,13 @@ export default function Printers() {
       if (!l.error) setLines(l.data as PrintJobLine[])
       const lp = await supabase.from('order_parts').select('*, orders(number, customers(name))').in('print_job_id', ids)
       if (!lp.error) setLinked(lp.data as unknown as LinkedPart[])
-    } else { setLines([]); setLinked([]) }
+      const [cl, cc] = await Promise.all([
+        supabase.from('order_print_jobs').select('id, order_id, print_job_id, label, orders(number, customers(name))').in('print_job_id', ids),
+        supabase.from('print_job_costs').select('id, cost').in('id', ids),
+      ])
+      if (!cl.error) setCostLinks(cl.data as unknown as CostLink[])
+      if (!cc.error) setCosts(Object.fromEntries((cc.data as { id: string; cost: number }[]).map(c => [c.id, Number(c.cost)])))
+    } else { setLines([]); setLinked([]); setCostLinks([]); setCosts({}) }
   }
   useEffect(() => { load() }, [])
 
@@ -182,9 +191,11 @@ export default function Printers() {
                   {j.possible_duplicate && j.status === 'a_confirmar' && <span className="tag tag-red" style={{ cursor: 'default', marginLeft: 6 }} title="Mesma peça enviada de novo em menos de 30 minutos">Pode ser envio repetido</span>}
                   <div className="muted small">{j.printer_name ?? 'Impressora'} · {j.started_at ? fmtDateTime(j.started_at) : ''}
                     {' · '}{j.status === 'falhou' && j.source !== 'manual' ? `gastou ~${fmtGrams(j.used_g)} de ${fmtGrams(j.planned_g)}` : fmtGrams(j.status === 'a_confirmar' ? j.planned_g : j.used_g)}
-                    {j.source === 'manual' ? ' · registrada à mão' : ''}{j.source === 'fatiador' ? ' · pelo fatiador' : ''}</div>
+                    {j.source === 'manual' ? ' · registrada à mão' : ''}{j.source === 'fatiador' ? ' · pelo fatiador' : ''}
+                    {costs[j.id] !== undefined ? ` · custo ${money(costs[j.id])}` : ''}</div>
                 </div>
                 {(j.status === 'imprimindo' || j.status === 'a_confirmar') && <button className="btn btn-outline" onClick={() => setLinking(j)}>Ligar a pedido</button>}
+                {(j.status === 'concluida' || j.status === 'falhou') && <button className="btn btn-outline" onClick={() => setCostFor(j)} title="Põe o custo desta impressão (inclusive falha) no lucro de um pedido">Custo para pedido</button>}
                 {j.source === 'manual' && <button className="btn btn-danger-outline" onClick={() => removeJob(j)}>Excluir</button>}
                 {j.status === 'a_confirmar' && <div className="row-actions wrap">
                   <button className="btn btn-primary" disabled={busy} onClick={() => confirmJob(j, 'concluida')}>Impressa</button>
@@ -195,6 +206,10 @@ export default function Printers() {
               {linked.some(p => p.print_job_id === j.id) && <div className="small job-parts">
                 {linked.filter(p => p.print_job_id === j.id).map(p => (
                   <Link key={p.id} to={`/gestor/pedidos/${p.order_id}`} className="tag tag-blue">Pedido nº {p.orders?.number} · {p.orders?.customers?.name} · {p.item_name}: {p.name}{Number(p.quantity) > 1 ? ` (${fmtQty(p.job_qty ?? p.quantity)} un.)` : ''}</Link>))}
+              </div>}
+              {(j.status === 'concluida' || j.status === 'falhou') && costLinks.some(c => c.print_job_id === j.id) && <div className="small job-parts">
+                {costLinks.filter(c => c.print_job_id === j.id).map(c => (
+                  <Link key={c.id} to={`/gestor/pedidos/${c.order_id}`} className="tag tag-muted">Custo no pedido nº {c.orders?.number} · {c.orders?.customers?.name}{c.label ? ` · ${c.label}` : ''}</Link>))}
               </div>}
               {jl.length > 0 && <div className="print-lines">
                 {jl.map(l => (
@@ -212,6 +227,8 @@ export default function Printers() {
       </div>
       {filaments.length === 0 && <p className="muted small">Cadastre seus filamentos em <Link to="/gestor/filamentos">Filamentos</Link> para ligar as cores das impressoras.</p>}
 
+      {costFor && <CostToOrderDialog job={costFor} already={costLinks.filter(c => c.print_job_id === costFor.id).map(c => c.order_id)}
+        onClose={() => setCostFor(null)} onSaved={msg => { setCostFor(null); toast(msg); load() }} />}
       {linking && <LinkJobDialog job={linking} onClose={() => setLinking(null)} onSaved={msg => { setLinking(null); toast(msg); load() }} />}
       {manual && <ManualPrint filaments={filaments} onClose={() => setManual(false)} onSaved={msg => { setManual(false); toast(msg); load() }} />}
       {connecting && <BambuConnect initialEmail={s?.bambu_email ?? ''} onClose={() => setConnecting(false)} onDone={() => { setConnecting(false); toast('Conta Bambu conectada.'); sync() }} />}
@@ -415,6 +432,52 @@ function LinkJobDialog({ job, onClose, onSaved }: { job: PrintJob; onClose: () =
         <div className="modal-actions">
           <button type="button" className="btn btn-outline" onClick={onClose} disabled={busy}>Cancelar</button>
           <button className="btn btn-primary" disabled={busy || !part}>{busy ? 'Salvando...' : 'Ligar'}</button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+type CostLink = { id: string; order_id: string; print_job_id: string; label: string | null; orders: { number: number; customers: { name: string } | null } | null }
+
+/** Põe o custo de uma impressão já terminada (ex.: uma falha) no lucro de um pedido. */
+function CostToOrderDialog({ job, already, onClose, onSaved }: { job: PrintJob; already: string[]; onClose: () => void; onSaved: (msg: string) => void }) {
+  const [orders, setOrders] = useState<{ id: string; number: number; customer_name: string; status: string }[] | null>(null)
+  const [orderId, setOrderId] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    supabase.from('orders_v').select('id, number, customer_name, status').order('created_at', { ascending: false }).limit(80)
+      .then(({ data, error }) => {
+        if (error) { setError(friendlyError(error)); setOrders([]); return }
+        setOrders((data as { id: string; number: number; customer_name: string; status: string }[]).filter(o => !already.includes(o.id)))
+      })
+  }, [])
+  async function submit(e: FormEvent) {
+    e.preventDefault(); setError(null)
+    if (!orderId) return setError('Escolha o pedido.')
+    setBusy(true)
+    const { error } = await supabase.from('order_print_jobs').insert({ order_id: orderId, print_job_id: job.id })
+    setBusy(false)
+    if (error) return setError(friendlyError(error))
+    onSaved(`Custo ligado ao pedido nº ${orders?.find(o => o.id === orderId)?.number}.`)
+  }
+  return (
+    <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget && !busy) onClose() }}>
+      <form className="modal narrow" onSubmit={submit}>
+        <h2>Custo para pedido</h2>
+        <p className="muted small">{job.title || 'Sem nome'} · {job.printer_name ?? 'Impressora'}{job.status === 'falhou' ? ' · falhou' : ''}</p>
+        <p className="small">O filamento e o tempo desta impressão entram no lucro real do pedido escolhido. O andamento das partes não muda. Se ligar a mais de um pedido, o custo é dividido entre eles.</p>
+        {!orders ? <p className="muted">Carregando...</p> : orders.length === 0 ? <p className="muted">Nenhum pedido para ligar.</p> :
+          <label>Pedido
+            <select value={orderId} onChange={e => setOrderId(e.target.value)}>
+              <option value="">Escolha...</option>
+              {orders.map(o => <option key={o.id} value={o.id}>nº {o.number} · {o.customer_name}</option>)}
+            </select></label>}
+        {error && <div className="alert error">{error}</div>}
+        <div className="modal-actions">
+          <button type="button" className="btn btn-outline" onClick={onClose} disabled={busy}>Cancelar</button>
+          <button className="btn btn-primary" disabled={busy || !orderId}>{busy ? 'Salvando...' : 'Ligar'}</button>
         </div>
       </form>
     </div>
