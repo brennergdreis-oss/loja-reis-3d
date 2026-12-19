@@ -14,9 +14,10 @@ type Draft = {
   filaments: { filament_id: string; grams: string }[]
   parts: { id?: string; name: string; filament_id: string }[]
   option_label: string; note_label: string
+  ship: { weight: string; length: string; width: string; height: string }
   options: { name: string; image_path: string | null; file?: File; preview?: string }[]
 }
-const empty: Draft = { name: '', description: '', price: '', category_id: '', available: true, published: true, makerworld_url: '', image_path: null, filaments: [], parts: [], option_label: '', note_label: '', options: [] }
+const empty: Draft = { name: '', description: '', price: '', category_id: '', available: true, published: true, makerworld_url: '', image_path: null, filaments: [], parts: [], option_label: '', note_label: '', ship: { weight: '', length: '', width: '', height: '' }, options: [] }
 
 export default function ProductsAdmin() {
   const toast = useToast()
@@ -115,7 +116,9 @@ export default function ProductsAdmin() {
                 makerworld_url: p.makerworld_url ?? '', image_path: p.image_path,
                 filaments: recipes.filter(r => r.product_id === p.id).map(r => ({ filament_id: r.filament_id, grams: String(r.grams).replace('.', ',') })),
                 parts: parts.filter(x => x.product_id === p.id).map(x => ({ id: x.id, name: x.name, filament_id: x.filament_id ?? '' })),
-                option_label: p.option_label ?? '', note_label: p.note_label ?? '', options: (p.option_values ?? []).map(name => ({ name, image_path: p.option_images?.[name] ?? null })),
+                option_label: p.option_label ?? '', note_label: p.note_label ?? '',
+                ship: { weight: p.ship_weight_g?.toString() ?? '', length: p.ship_length_cm?.toString().replace('.', ',') ?? '', width: p.ship_width_cm?.toString().replace('.', ',') ?? '', height: p.ship_height_cm?.toString().replace('.', ',') ?? '' },
+                options: (p.option_values ?? []).map(name => ({ name, image_path: p.option_images?.[name] ?? null })),
               })}>Editar</button>
               <button className="btn btn-outline" disabled={!p.image_path} title={p.image_path ? 'Publicar no Instagram' : 'Adicione uma foto para publicar'} onClick={() => setIgProduct({ product: p, mode: 'feed' })}>Instagram</button>
               <button className="btn btn-outline" disabled={!p.image_path} title={p.image_path ? 'Publicar como Story no Instagram' : 'Adicione uma foto para publicar'} onClick={() => setIgProduct({ product: p, mode: 'story' })}>Story</button>
@@ -164,6 +167,11 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
     if (new Set(opts.map(o => o.name.toLowerCase())).size !== opts.length) return setError('Há opções repetidas na escolha do cliente.')
     if (opts.length && !optLabel) return setError('Informe o que o cliente escolhe (ex.: Clube).')
     if (optLabel && !opts.length) return setError(`Acrescente as opções de ${optLabel.toLowerCase()} ou apague o campo "O cliente escolhe".`)
+    const shipNum = (v: string, max: number) => { if (!v.trim()) return null; const n = parseNumber(v); return Number.isNaN(n) || n <= 0 || n > max ? NaN : n }
+    const ship = { weight: shipNum(d.ship.weight, 30000), length: shipNum(d.ship.length, 100), width: shipNum(d.ship.width, 100), height: shipNum(d.ship.height, 100) }
+    if (Object.values(ship).some(v => Number.isNaN(v))) return setError('Peso (até 30000 g) ou medidas (até 100 cm) da embalagem inválidos.')
+    const dims = [ship.length, ship.width, ship.height]
+    if (dims.some(v => v == null) && dims.some(v => v != null)) return setError('Informe as três medidas da embalagem (comprimento, largura e altura) ou deixe as três vazias.')
     setBusy(true)
     try {
       let image_path = removePhoto ? null : d.image_path
@@ -192,6 +200,8 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
         category_id: d.category_id || null, available: d.available, published: d.published,
         makerworld_url: mw || null, image_path,
         option_label: opts.length ? optLabel : null, option_values: opts.map(o => o.name), option_images: optionImages, note_label: d.note_label.trim() || null,
+        ship_weight_g: ship.weight == null ? null : Math.round(ship.weight),
+        ship_length_cm: ship.length, ship_width_cm: ship.width, ship_height_cm: ship.height,
       }
       const res = d.id
         ? await supabase.from('products').update(row).eq('id', d.id).select('id').single()
@@ -340,6 +350,16 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
               </div>))}
           </div>
           <button type="button" className="btn btn-outline" style={{ marginTop: 8 }} onClick={() => set('parts', [...d.parts, ...(d.parts.length === 0 ? [{ name: '', filament_id: '' }] : []), { name: '', filament_id: '' }])}>+ Parte</button>
+        </fieldset>
+        <fieldset className="panel">
+          <legend>Frete (peça já embalada, opcional)</legend>
+          <div className="form-grid">
+            <label>Peso (g)<input inputMode="numeric" placeholder="Ex.: 150" value={d.ship.weight} onChange={e => set('ship', { ...d.ship, weight: e.target.value })} /></label>
+            <label>Comprimento (cm)<input inputMode="decimal" value={d.ship.length} onChange={e => set('ship', { ...d.ship, length: e.target.value })} /></label>
+            <label>Largura (cm)<input inputMode="decimal" value={d.ship.width} onChange={e => set('ship', { ...d.ship, width: e.target.value })} /></label>
+            <label>Altura (cm)<input inputMode="decimal" value={d.ship.height} onChange={e => set('ship', { ...d.ship, height: e.target.value })} /></label>
+          </div>
+          <p className="muted small">Usado para calcular o frete no carrinho. Sem peso, uso os gramas da ficha de filamento + a embalagem; sem medidas, a caixa padrão de Configurações. Peças de até 300 g em caixa de até 24 x 16 x 4 cm podem ir pelo Mini Envios, o frete mais barato.</p>
         </fieldset>
         <div className="checks">
           <label className="check"><input type="checkbox" checked={d.available} onChange={e => set('available', e.target.checked)} /> Disponível a pronta entrega</label>

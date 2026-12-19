@@ -5,6 +5,7 @@ import { parseNumber } from '../lib/format'
 import { useToast } from '../components/Toast'
 import { invalidateStoreSettings } from '../lib/useStoreSettings'
 import InstagramSettings from './InstagramSettings'
+import ShippingSettings from './ShippingSettings'
 
 type Form = Record<string, string>
 
@@ -70,7 +71,7 @@ export default function SettingsAdmin() {
       <input value={form[k]} inputMode={NUMERIC.has(k) ? 'decimal' : undefined} onChange={e => setForm({ ...form, [k]: e.target.value })} />
     </label>)
 
-  return (
+  return (<>
     <form onSubmit={save}>
       <div className="page-head"><h1>Configurações</h1>
         <button className="btn btn-primary" disabled={busy}>{busy ? 'Salvando...' : 'Salvar'}</button></div>
@@ -80,5 +81,6 @@ export default function SettingsAdmin() {
       <fieldset className="panel"><legend>Custos padrão da precificação</legend><div className="form-grid">{COST_FIELDS.map(field)}</div></fieldset>
       <InstagramSettings />
     </form>
-  )
+    <ShippingSettings />
+  </>)
 }

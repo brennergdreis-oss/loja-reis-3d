@@ -7,6 +7,8 @@ export interface Product {
   option_label?: string | null; option_values?: string[] | null; option_images?: Record<string, string> | null
   /** campo de observação para o cliente (ex.: "Nome para personalizar"); null = não pede */
   note_label?: string | null
+  /** peça embalada, para o frete (opcionais) */
+  ship_weight_g?: number | null; ship_length_cm?: number | null; ship_width_cm?: number | null; ship_height_cm?: number | null
 }
 export interface StoreSettings {
   id: number; store_name: string; company_name: string; whatsapp: string; instagram: string; tagline: string | null; show_instagram?: boolean

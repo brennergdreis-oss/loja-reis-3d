@@ -84,8 +84,16 @@ export function useCart(): CartApi {
 /** Frase que o atendente do WhatsApp usa para reconhecer um pedido vindo do carrinho. */
 export const CART_MARKER = 'Pedido feito no carrinho do site'
 
+/** Opção de entrega cotada no carrinho (Melhor Envio) ou retirada. */
+export interface ShipOption { id: string; name: string; company: string; price: number; days: number | null }
+export interface ChosenShipping extends ShipOption { cep: string }
+
+export const fmtCep = (cep: string) => cep.replace(/^(\d{5})(\d{3})$/, '$1-$2')
+export const shipLabel = (o: ShipOption) => o.id === 'retirada' ? o.name : [o.company, o.name].filter(Boolean).join(' ')
+export const shipDays = (d: number | null) => d == null ? '' : `${d} ${d === 1 ? 'dia útil' : 'dias úteis'}`
+
 /** Mensagem que vai pronta para o WhatsApp da loja ao finalizar o carrinho. */
-export function cartMessage(items: CartItem[], total: number, site: string): string {
+export function cartMessage(items: CartItem[], total: number, site: string, ship?: ChosenShipping | null): string {
   const lines = items.map((i, n) => {
     const extra = [
       i.option ? `   ${i.option_label || 'Opção'}: ${i.option}` : '',
@@ -93,5 +101,12 @@ export function cartMessage(items: CartItem[], total: number, site: string): str
     ].filter(Boolean).join('\n')
     return `${n + 1}. ${i.qty}x ${i.name} (${money(i.price)} cada) = ${money(i.qty * i.price)}${extra ? `\n${extra}` : ''}`
   })
-  return `Olá! Quero finalizar meu pedido:\n\n${lines.join('\n')}\n\n*Total dos produtos: ${money(total)}*\n\n${CART_MARKER} ${site}`
+  let tail = `*Total dos produtos: ${money(total)}*`
+  if (ship) {
+    tail += ship.id === 'retirada'
+      ? `\nEntrega: ${ship.name}`
+      : `\nFrete: ${shipLabel(ship)}, ${money(ship.price)}${ship.days != null ? ` (até ${shipDays(ship.days)}, já com a produção)` : ''} para o CEP ${fmtCep(ship.cep)}`
+    tail += `\n*Total com entrega: ${money(Math.round((total + ship.price) * 100) / 100)}*`
+  }
+  return `Olá! Quero finalizar meu pedido:\n\n${lines.join('\n')}\n\n${tail}\n\n${CART_MARKER} ${site}`
 }
