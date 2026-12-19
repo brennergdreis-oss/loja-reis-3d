@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { parseNumber } from '../lib/format'
 import { Link } from 'react-router-dom'
 import { supabase, friendlyError } from '../lib/supabase'
 import type { FilamentV, PrintJob, PrintJobLine, PrinterSettings } from '../lib/types'
@@ -26,6 +27,7 @@ export default function Printers() {
   const [filaments, setFilaments] = useState<FilamentV[]>([])
   const [busy, setBusy] = useState(false)
   const [connecting, setConnecting] = useState(false)
+  const [manual, setManual] = useState(false)
 
   async function load() {
     const [st, j, f] = await Promise.all([
@@ -69,6 +71,13 @@ export default function Printers() {
     toast('Conta Bambu desconectada.'); load()
   }
 
+  async function removeJob(j: PrintJob) {
+    if (!confirm(`Excluir a impressão "${j.title || 'sem nome'}"? O filamento descontado por ela volta ao estoque.`)) return
+    const { error } = await supabase.from('print_jobs').delete().eq('id', j.id)
+    if (error) return toast(friendlyError(error), 'error')
+    toast('Impressão excluída.'); load()
+  }
+
   async function chooseFilament(line: PrintJobLine, filamentId: string) {
     setBusy(true)
     const { data, error } = await supabase.rpc('set_print_line_filament', { p_line: line.id, p_filament: filamentId || null, p_remember: true })
@@ -86,7 +95,10 @@ export default function Printers() {
   return (
     <section>
       <div className="page-head"><h1>Impressoras</h1>
-        {connected && <button className="btn btn-primary" disabled={busy} onClick={sync}>{busy ? 'Atualizando...' : 'Atualizar agora'}</button>}</div>
+        <div className="row-actions wrap">
+          <button className="btn btn-outline" onClick={() => setManual(true)}>+ Registrar impressão</button>
+          {connected && <button className="btn btn-primary" disabled={busy} onClick={sync}>{busy ? 'Atualizando...' : 'Atualizar agora'}</button>}
+        </div></div>
 
       <div className="panel">
         <h3>Conta Bambu Lab (P2S e A1 Mini)</h3>
@@ -109,7 +121,7 @@ export default function Printers() {
         <h3>Quem dá baixa no estoque</h3>
         {fromPrinters ? <>
           <p><strong>As impressões.</strong> Contando as que terminaram a partir de {fmtDateTime(s!.count_from!)}. Os pedidos só mostram uma estimativa.</p>
-          <p className="muted small">Impressões da Anycubic Kobra X ainda não são lidas: lance o gasto dela em Filamentos → Ajustar → Registrar uso avulso.</p>
+          <p className="muted small">A Anycubic Kobra X não é lida automaticamente: ao terminar uma peça nela, use “+ Registrar impressão” com os gramas do AnycubicSlicerNext (total com a purga).</p>
           <button className="btn btn-outline" disabled={busy} onClick={() => setSource('pedidos')}>Voltar a baixar pelos pedidos</button>
         </> : <SourceSwitch disabled={busy || !connected} onConfirm={from => setSource('impressoras', from)} />}
       </div>
@@ -122,7 +134,7 @@ export default function Printers() {
       )}
 
       <h2 className="section-title">Últimas impressões</h2>
-      {jobs.length === 0 && <p className="empty">{connected ? 'Nenhuma impressão lida ainda. Clique em “Atualizar agora”.' : 'Conecte a conta Bambu para ver as impressões.'}</p>}
+      {jobs.length === 0 && <p className="empty">{connected ? 'Nenhuma impressão lida ainda. Clique em “Atualizar agora”.' : 'Conecte a conta Bambu para ver as impressões, ou registre uma impressão à mão.'}</p>}
       <div className="admin-list">
         {jobs.map(j => {
           const jl = lines.filter(l => l.job_id === j.id)
@@ -135,8 +147,10 @@ export default function Printers() {
                   <strong>{j.title || 'Sem nome'}</strong> <span className={`tag ${JOB_STATUS[j.status].cls}`} style={{ cursor: 'default' }}>{JOB_STATUS[j.status].label}</span>
                   {j.ignored && <span className="tag tag-muted" style={{ cursor: 'default', marginLeft: 6 }}>Só histórico</span>}
                   <div className="muted small">{j.printer_name ?? 'Impressora'} · {j.started_at ? fmtDateTime(j.started_at) : ''}
-                    {' · '}{j.status === 'falhou' ? `gastou ~${fmtGrams(j.used_g)} de ${fmtGrams(j.planned_g)}` : fmtGrams(j.planned_g)}</div>
+                    {' · '}{j.status === 'falhou' && j.source !== 'manual' ? `gastou ~${fmtGrams(j.used_g)} de ${fmtGrams(j.planned_g)}` : fmtGrams(j.used_g)}
+                    {j.source === 'manual' ? ' · registrada à mão' : ''}</div>
                 </div>
+                {j.source === 'manual' && <button className="btn btn-danger-outline" onClick={() => removeJob(j)}>Excluir</button>}
               </div>
               {jl.length > 0 && <div className="print-lines">
                 {jl.map(l => (
@@ -154,6 +168,7 @@ export default function Printers() {
       </div>
       {filaments.length === 0 && <p className="muted small">Cadastre seus filamentos em <Link to="/gestor/filamentos">Filamentos</Link> para ligar as cores das impressoras.</p>}
 
+      {manual && <ManualPrint filaments={filaments} onClose={() => setManual(false)} onSaved={msg => { setManual(false); toast(msg); load() }} />}
       {connecting && <BambuConnect initialEmail={s?.bambu_email ?? ''} onClose={() => setConnecting(false)} onDone={() => { setConnecting(false); toast('Conta Bambu conectada.'); sync() }} />}
     </section>
   )
@@ -211,6 +226,63 @@ function BambuConnect({ initialEmail, onClose, onDone }: { initialEmail: string;
         <div className="modal-actions">
           <button type="button" className="btn btn-outline" onClick={onClose} disabled={busy}>Cancelar</button>
           <button className="btn btn-primary" disabled={busy}>{busy ? 'Conectando...' : step === 'login' ? 'Conectar' : 'Confirmar código'}</button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+function ManualPrint({ filaments, onClose, onSaved }: { filaments: FilamentV[]; onClose: () => void; onSaved: (msg: string) => void }) {
+  const [printer, setPrinter] = useState('Anycubic Kobra X')
+  const [title, setTitle] = useState('')
+  const [status, setStatus] = useState<'concluida' | 'falhou'>('concluida')
+  const [when, setWhen] = useState(toLocalInput(null))
+  const [rows, setRows] = useState([{ filament_id: '', grams: '' }])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const active = filaments.filter(f => f.active)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault(); setError(null)
+    const lines = rows.map(r => ({ filament_id: r.filament_id, grams: Math.round(parseNumber(r.grams) * 100) / 100 }))
+    if (lines.some(l => !l.filament_id || !(l.grams > 0))) return setError('Escolha o filamento e informe os gramas de cada cor.')
+    setBusy(true)
+    const { error } = await supabase.rpc('record_manual_print', { p: { printer_name: printer, title, status, ended_at: new Date(when).toISOString(), lines } })
+    setBusy(false)
+    if (error) return setError(friendlyError(error))
+    onSaved('Impressão registrada.')
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget && !busy) onClose() }}>
+      <form className="modal narrow" onSubmit={submit}>
+        <h2>Registrar impressão</h2>
+        {active.length === 0 ? <p className="muted">Cadastre os filamentos em <Link to="/gestor/filamentos">Filamentos</Link> primeiro.</p> : <>
+          <div className="form-grid">
+            <label>Impressora<input value={printer} onChange={e => setPrinter(e.target.value)} /></label>
+            <label>Terminou em<input type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} /></label>
+          </div>
+          <label>O que foi impresso<input value={title} onChange={e => setTitle(e.target.value)} placeholder="Ex.: Papai Noel x4" /></label>
+          <nav className="chips">
+            <button type="button" className={`chip ${status === 'concluida' ? 'active' : ''}`} onClick={() => setStatus('concluida')}>Concluída</button>
+            <button type="button" className={`chip ${status === 'falhou' ? 'active' : ''}`} onClick={() => setStatus('falhou')}>Falhou</button>
+          </nav>
+          <div className="fil-rows">
+            {rows.map((r, i) => (
+              <div key={i} className="fil-row">
+                <label>Filamento<select value={r.filament_id} onChange={e => setRows(rows.map((x, j) => j === i ? { ...x, filament_id: e.target.value } : x))}>
+                  <option value="">Escolha...</option>{active.map(f => <option key={f.id} value={f.id}>{filamentName(f)}</option>)}</select></label>
+                <label>Gramas<input inputMode="decimal" value={r.grams} onChange={e => setRows(rows.map((x, j) => j === i ? { ...x, grams: e.target.value } : x))} /></label>
+                <button type="button" className="btn btn-danger-outline" disabled={rows.length === 1} onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remover</button>
+              </div>))}
+          </div>
+          <button type="button" className="btn btn-outline" style={{ marginTop: 8 }} onClick={() => setRows([...rows, { filament_id: '', grams: '' }])}>+ Outra cor</button>
+          <p className="muted small">Use os gramas que o fatiador mostra, com a purga da troca de cor. Se falhou, informe quanto chegou a gastar.</p>
+        </>}
+        {error && <div className="alert error">{error}</div>}
+        <div className="modal-actions">
+          <button type="button" className="btn btn-outline" onClick={onClose} disabled={busy}>Cancelar</button>
+          <button className="btn btn-primary" disabled={busy || active.length === 0}>{busy ? 'Salvando...' : 'Registrar'}</button>
         </div>
       </form>
     </div>
