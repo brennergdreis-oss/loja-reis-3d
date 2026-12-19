@@ -63,7 +63,7 @@ export interface Filament {
   id: string; brand: string; material: string; color: string; spool_g: number; min_g: number
   active: boolean; notes: string | null; created_at: string
 }
-export interface FilamentV extends Filament { stock_g: number; spools: number; used_30d_g: number; low: boolean }
+export interface FilamentV extends Filament { stock_g: number; spools: number; used_30d_g: number; low: boolean; sealed: number; open_g: number }
 export interface FilamentMove {
   id: string; filament_id: string; kind: 'compra' | 'consumo' | 'ajuste'; grams: number; order_id: string | null
   auto: boolean; cost: number | null; supplier_id: string | null; cash_entry_id: string | null

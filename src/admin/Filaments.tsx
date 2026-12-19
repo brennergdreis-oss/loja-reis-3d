@@ -92,6 +92,7 @@ export default function Filaments() {
                     <div className="stock-bar"><span className={f.low ? 'low' : ''} style={{ width: `${stock >= Number(f.spool_g) ? 100 : pct}%` }} /></div>
                     <span className={stock < 0 ? 'txt-red' : ''}><strong>{fmtGrams(stock)}</strong> <span className="muted small">({fmtSpools(f.spools)})</span></span>
                   </div>
+                  <div className="small">{spoolSplit(f)}</div>
                   <div className="muted small">Usado nos últimos 30 dias: {fmtGrams(f.used_30d_g)} · alerta abaixo de {fmtGrams(f.min_g)}</div>
                 </div>
                 <div className="row-actions wrap">
@@ -108,7 +109,7 @@ export default function Filaments() {
       </div>
       <p className="muted small" style={{ marginTop: 16 }}>
         O filamento é baixado automaticamente quando um pedido sai de “Aguardando” (entra em produção), usando a ficha de filamento de cada produto
-        (em <Link to="/gestor/produtos">Produtos</Link> → Editar). No pedido dá para corrigir as quantidades e a cor usada.
+        (em <Link to="/gestor/produtos">Produtos</Link> → Editar). No pedido dá para corrigir as quantidades e a cor usada. Se a baixa estiver ligada às impressoras (em <Link to="/gestor/impressoras">Impressoras</Link>), vale o que cada impressão gastou.
       </p>
 
       {dialog?.kind === 'form' && <FilamentForm filament={dialog.filament} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); load() }} />}
@@ -142,7 +143,8 @@ function FilamentForm({ filament, onClose, onSaved }: { filament?: FilamentV; on
   const [color, setColor] = useState(filament?.color ?? '')
   const [spool, setSpool] = useState(String(filament?.spool_g ?? 1000))
   const [min, setMin] = useState(String(filament?.min_g ?? 300))
-  const [initial, setInitial] = useState('')
+  const [qty, setQty] = useState('')
+  const [closed, setClosed] = useState(false)
   const [notes, setNotes] = useState(filament?.notes ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -153,23 +155,38 @@ function FilamentForm({ filament, onClose, onSaved }: { filament?: FilamentV; on
     e.preventDefault(); setError(null)
     const brand = (brandSel === 'outra' ? brandOther : brandSel).trim()
     const material = (matSel === 'outro' ? matOther : matSel).trim()
-    const spool_g = parseNumber(spool), min_g = parseNumber(min), start = parseNumber(initial)
+    const spool_g = parseNumber(spool), min_g = parseNumber(min), q = parseNumber(qty)
     if (!brand || !material || !color.trim()) return setError('Informe marca, material e cor.')
     if (!(spool_g > 0)) return setError('Peso do carretel inválido.')
     if (!(min_g >= 0)) return setError('Alerta de compra inválido.')
-    if (Number.isNaN(start) || start < 0) return setError('Estoque atual inválido.')
+    if (Number.isNaN(q) || q < 0) return setError('Quantidade inválida.')
     const row = { brand, material, color: color.trim(), spool_g, min_g, notes: notes.trim() || null }
     setBusy(true)
     const res = filament
       ? await supabase.from('filaments').update(row).eq('id', filament.id).select('id').single()
       : await supabase.from('filaments').insert(row).select('id').single()
-    if (res.error) { setBusy(false); return setError(friendlyError(res.error).replace('Registro duplicado.', 'Esse filamento (marca, material e cor) já está cadastrado.')) }
-    if (!filament && start > 0) {
-      const m = await supabase.from('filament_moves').insert({ filament_id: res.data.id, kind: 'ajuste', grams: start, notes: 'Estoque inicial' })
+    let targetId = res.data?.id as string | undefined
+    let existing: { id: string; spool_g: number } | null = null
+    if (res.error) {
+      // já cadastrado: em vez de recusar, soma a quantidade ao filamento que já existe
+      const dup = !filament && (res.error.code === '23505' || res.error.message.includes('duplicate key'))
+      if (dup && q > 0) {
+        const all = await supabase.from('filaments').select('id, brand, material, color, spool_g')
+        const norm = (x: string) => x.trim().toLowerCase()
+        existing = ((all.data ?? []) as { id: string; brand: string; material: string; color: string; spool_g: number }[])
+          .find(f => norm(f.brand) === norm(brand) && norm(f.material) === norm(material) && norm(f.color) === norm(color)) ?? null
+      }
+      if (!existing) { setBusy(false); return setError(dup ? 'Esse filamento (marca, material e cor) já está cadastrado.' : friendlyError(res.error)) }
+      targetId = existing.id
+    }
+    if (!filament && q > 0) {
+      const perSpool = Number(existing?.spool_g ?? spool_g)
+      const m = await supabase.from('filament_moves').insert({ filament_id: targetId, kind: 'ajuste', grams: Math.round(q * 100) / 100,
+        sealed_delta: closed ? Math.floor(q / perSpool) : 0, notes: closed ? 'Entrada: carretel fechado' : 'Entrada: carretel aberto' })
       if (m.error) { setBusy(false); return setError(friendlyError(m.error)) }
     }
     setBusy(false)
-    toast(filament ? 'Filamento atualizado.' : 'Filamento cadastrado.'); onSaved()
+    toast(existing ? `Já estava cadastrado: somei ${fmtGrams(q)} ${closed ? '(fechado)' : '(aberto)'} ao estoque dele.` : filament ? 'Filamento atualizado.' : 'Filamento cadastrado.'); onSaved()
   }
 
   return (
@@ -188,8 +205,11 @@ function FilamentForm({ filament, onClose, onSaved }: { filament?: FilamentV; on
         <label>Peso do carretel (g)<input inputMode="decimal" value={spool} onChange={e => setSpool(e.target.value)} /></label>
         <label>Avisar para comprar abaixo de (g)<input inputMode="decimal" value={min} onChange={e => setMin(e.target.value)} /></label>
       </div>
-      {!filament && <label>Quanto tem hoje (g)<input inputMode="decimal" value={initial} onChange={e => setInitial(e.target.value)} placeholder="Ex.: 2000 para 2 carretéis fechados" />
-        <span className="muted small">Carretel aberto: pese e desconte o peso do carretel vazio.</span></label>}
+      {!filament && <>
+        <label>Quantidade (g)<input inputMode="decimal" value={qty} onChange={e => setQty(e.target.value)} placeholder="Ex.: 1000" />
+          <span className="muted small">{closed ? 'Ex.: 2000 para 2 carretéis fechados.' : 'Carretel aberto: pese e desconte o peso do carretel vazio.'} Se o filamento já estiver cadastrado, a quantidade é somada ao estoque dele.</span></label>
+        <label className="check"><input type="checkbox" checked={closed} onChange={e => setClosed(e.target.checked)} /> Carretel fechado</label>
+      </>}
       <label>Observações<textarea rows={2} value={notes} onChange={e => setNotes(e.target.value)} /></label>
       {error && <div className="alert error">{error}</div>}
       <div className="modal-actions">
@@ -253,23 +273,29 @@ function PurchaseForm({ filament, suppliers, onClose, onSaved }: { filament: Fil
 function AdjustForm({ filament, onClose, onSaved }: { filament: FilamentV; onClose: () => void; onSaved: () => void }) {
   const toast = useToast()
   const [mode, setMode] = useState<'real' | 'uso'>('real')
+  const [sealed, setSealed] = useState(String(filament.sealed))
+  const [openG, setOpenG] = useState(String(Number(filament.open_g)).replace('.', ','))
   const [value, setValue] = useState('')
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const stock = Number(filament.stock_g)
-  const v = parseNumber(value)
-  const diff = mode === 'real' ? Math.round((v - stock) * 100) / 100 : -v
+  const nSealed = parseNumber(sealed), nOpen = parseNumber(openG), used = parseNumber(value)
+  const newTotal = nSealed * Number(filament.spool_g) + nOpen
 
   async function submit(e: FormEvent) {
     e.preventDefault(); setError(null)
-    if (!value.trim() || Number.isNaN(v) || v < 0) return setError('Informe uma quantidade válida em gramas.')
-    if (diff === 0) return setError('O estoque já está com essa quantidade.')
-    setBusy(true)
-    const { error } = await supabase.from('filament_moves').insert({
-      filament_id: filament.id, kind: mode === 'uso' ? 'consumo' : 'ajuste', grams: diff,
-      notes: notes.trim() || (mode === 'uso' ? 'Uso avulso' : 'Correção de estoque'),
-    })
+    let error: unknown
+    if (mode === 'real') {
+      if (!Number.isInteger(nSealed) || nSealed < 0) return setError('Carretéis fechados: informe um número inteiro.')
+      if (Number.isNaN(nOpen) || nOpen < 0) return setError('Informe quantos gramas tem no carretel aberto.')
+      setBusy(true)
+      ;({ error } = await supabase.rpc('set_filament_count', { p_filament: filament.id, p_sealed: nSealed, p_open_g: Math.round(nOpen * 100) / 100, p_notes: notes.trim() || null }))
+    } else {
+      if (!value.trim() || !(used > 0)) return setError('Informe quantos gramas foram usados.')
+      setBusy(true)
+      ;({ error } = await supabase.from('filament_moves').insert({ filament_id: filament.id, kind: 'consumo', grams: -Math.round(used * 100) / 100, notes: notes.trim() || 'Uso avulso' }))
+    }
     setBusy(false)
     if (error) return setError(friendlyError(error))
     toast('Estoque ajustado.'); onSaved()
@@ -278,15 +304,21 @@ function AdjustForm({ filament, onClose, onSaved }: { filament: FilamentV; onClo
   return (
     <Modal onClose={onClose} busy={busy} onSubmit={submit}>
       <h2>Ajustar · {filamentName(filament)}</h2>
-      <p className="muted">Estoque no sistema: <strong>{fmtGrams(stock)}</strong></p>
+      <p className="muted">No sistema: <strong>{fmtGrams(stock)}</strong> ({spoolSplit(filament)})</p>
       <nav className="chips">
-        <button type="button" className={`chip ${mode === 'real' ? 'active' : ''}`} onClick={() => setMode('real')}>Corrigir para o peso real</button>
+        <button type="button" className={`chip ${mode === 'real' ? 'active' : ''}`} onClick={() => setMode('real')}>Conferir fechados e aberto</button>
         <button type="button" className={`chip ${mode === 'uso' ? 'active' : ''}`} onClick={() => setMode('uso')}>Registrar uso avulso</button>
       </nav>
-      <label>{mode === 'real' ? 'Quanto tem de verdade agora (g)' : 'Quanto foi usado (g)'}
+      {mode === 'real' ? <>
+        <div className="form-grid">
+          <label>Carretéis fechados<input inputMode="numeric" value={sealed} onChange={e => setSealed(e.target.value)} autoFocus /></label>
+          <label>No carretel aberto (g)<input inputMode="decimal" value={openG} onChange={e => setOpenG(e.target.value)} /></label>
+        </div>
+        <span className="muted small">Carretel aberto: pese e desconte o peso do carretel vazio. Se tiver mais de um aberto, some os gramas.
+          {!Number.isNaN(newTotal) ? ` Total: ${fmtGrams(newTotal)}.` : ''}</span>
+      </> : <label>Quanto foi usado (g)
         <input inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} autoFocus />
-        <span className="muted small">{mode === 'real' ? 'Carretel aberto: pese e desconte o peso do carretel vazio.' : 'Ex.: teste, peça que falhou, brinde.'}
-          {value.trim() && !Number.isNaN(v) && diff !== 0 ? ` Movimento: ${diff > 0 ? '+' : ''}${fmtGrams(diff)}.` : ''}</span></label>
+        <span className="muted small">Ex.: teste, peça que falhou, brinde, impressão da Kobra X.</span></label>}
       <label>Motivo<input value={notes} onChange={e => setNotes(e.target.value)} /></label>
       {error && <div className="alert error">{error}</div>}
       <div className="modal-actions">
@@ -295,6 +327,15 @@ function AdjustForm({ filament, onClose, onSaved }: { filament: FilamentV; onClo
       </div>
     </Modal>
   )
+}
+
+/** "1 fechado + 900 g no aberto" */
+function spoolSplit(f: FilamentV) {
+  const sealed = Number(f.sealed), open = Number(f.open_g)
+  const parts = []
+  if (sealed > 0) parts.push(`${sealed} ${sealed === 1 ? 'carretel fechado' : 'carretéis fechados'}`)
+  if (open !== 0 || sealed === 0) parts.push(`${fmtGrams(open)} no aberto`)
+  return parts.join(' + ')
 }
 
 const MOVE_LABEL: Record<FilamentMove['kind'], string> = { compra: 'Compra', consumo: 'Consumo', ajuste: 'Ajuste' }
