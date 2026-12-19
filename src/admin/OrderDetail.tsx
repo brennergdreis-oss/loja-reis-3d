@@ -5,6 +5,7 @@ import type { Customer, DeliveryStatus, OrderEvent, OrderItem, OrderStatus, Orde
 import { money, waLink } from '../lib/format'
 import { DELIVERY_METHOD, DELIVERY_STATUS, PAY_KIND, PAY_METHOD, STATUS, STATUS_ORDER, fmtDate, fmtDateTime } from '../lib/labels'
 import { downloadOrdersPdf } from '../lib/data'
+import { printOrderReceipt } from '../lib/receipt'
 import { StatusBadge } from '../components/StatusBadge'
 import { PaymentDialog } from '../components/PaymentDialog'
 import { useToast } from '../components/Toast'
@@ -86,6 +87,12 @@ export default function OrderDetail() {
     catch (e) { toast(friendlyError(e), 'error') } finally { setBusy(false) }
   }
 
+  async function printReceipt() {
+    setBusy(true)
+    try { await printOrderReceipt(o!.id) }
+    catch (e) { toast(friendlyError(e), 'error') } finally { setBusy(false) }
+  }
+
   const phone = customer?.whatsapp || customer?.phone
   const readyMsg = `Olá, ${o.customer_name.split(' ')[0]}! Seu pedido nº ${o.number} da Reis Impressão 3D está pronto! 🎉\n\n` +
     `Total: ${money(o.total)}\n` + (Number(o.paid) > 0 ? `Já recebido: ${money(o.paid)}\n` : '') +
@@ -98,6 +105,7 @@ export default function OrderDetail() {
       <div className="page-head">
         <h1>Pedido nº {o.number} <StatusBadge status={o.status} /></h1>
         <div className="row-actions wrap">
+          <button className="btn btn-outline" disabled={busy} onClick={printReceipt} title="Etiqueta 10 x 15 cm na impressora térmica">Imprimir etiqueta</button>
           <button className="btn btn-outline" disabled={busy} onClick={pdf}>PDF do pedido</button>
           <Link className="btn btn-outline" to={`/gestor/pedidos/${o.id}/editar`}>Editar</Link>
           <button className="btn btn-danger-outline" onClick={removeOrder}>Excluir</button>
