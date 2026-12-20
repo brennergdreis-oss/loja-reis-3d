@@ -19,6 +19,8 @@ export default function Production() {
   const [tick, setTick] = useState(0)
   // pedidos do robô do WhatsApp ainda sem o PIX conferido
   const [bot, setBot] = useState<Set<string>>(new Set())
+  // pedidos do site ainda sem pagamento (PIX direto a conferir ou Mercado Pago não pago)
+  const [site, setSite] = useState<Map<string, string>>(new Map())
 
   async function load() {
     const [o, p] = await Promise.all([
@@ -32,6 +34,8 @@ export default function Production() {
     if (!p.error) setPrinting(p.data as unknown as Printing[])
     const b = await supabase.from('wa_bot_orders').select('order_id').in('order_id', list.map(x => x.id))
     if (!b.error) setBot(new Set((b.data as { order_id: string }[]).map(x => x.order_id)))
+    const so = await supabase.from('site_orders').select('order_id, pay_method').in('order_id', list.map(x => x.id))
+    if (!so.error) setSite(new Map((so.data as { order_id: string; pay_method: string }[]).map(x => [x.order_id, x.pay_method])))
   }
   useEffect(() => { load() }, [tick])
 
@@ -65,6 +69,7 @@ export default function Production() {
           <div className="production-head">
             <Link to={`/gestor/pedidos/${o.id}`}><strong>Pedido nº {o.number} · {o.customer_name}</strong></Link>
             {bot.has(o.id) && Number(o.paid) === 0 && Number(o.balance) > 0 && <> <span className="tag tag-red" style={{ cursor: 'default' }}>PIX a conferir</span></>}
+            {site.has(o.id) && Number(o.paid) === 0 && Number(o.balance) > 0 && <> <span className="tag tag-red" style={{ cursor: 'default' }}>{site.get(o.id) === 'pix' ? 'PIX a conferir' : 'Não pago (site)'}</span></>}
             <StatusBadge status={o.status} />
             {o.due_date && <span className="muted small">prazo {fmtDate(o.due_date)}</span>}
           </div>

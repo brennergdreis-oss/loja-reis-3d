@@ -6,6 +6,7 @@ import { useToast } from '../components/Toast'
 import { invalidateStoreSettings } from '../lib/useStoreSettings'
 import InstagramSettings from './InstagramSettings'
 import ShippingSettings from './ShippingSettings'
+import PaymentSettings from './PaymentSettings'
 
 type Form = Record<string, string>
 
@@ -81,6 +82,7 @@ export default function SettingsAdmin() {
       <fieldset className="panel"><legend>Custos padrão da precificação</legend><div className="form-grid">{COST_FIELDS.map(field)}</div></fieldset>
       <InstagramSettings />
     </form>
+    <PaymentSettings />
     <ShippingSettings />
   </>)
 }

@@ -4,6 +4,8 @@ import StoreLayout from './store/StoreLayout'
 import Catalog from './store/Catalog'
 import ProductPage from './store/ProductPage'
 import CartPage from './store/CartPage'
+const CheckoutPage = lazy(() => import('./store/CheckoutPage'))
+const OrderPage = lazy(() => import('./store/OrderPage'))
 import { CartProvider } from './lib/cart'
 const Login = lazy(() => import('./admin/Login'))
 const AdminLayout = lazy(() => import('./admin/AdminLayout'))
@@ -54,6 +56,8 @@ export default function App() {
               <Route index element={<Catalog />} />
               <Route path="produto/:slug" element={<ProductPage />} />
               <Route path="carrinho" element={<CartPage />} />
+              <Route path="finalizar" element={<CheckoutPage />} />
+              <Route path="pedido/:token" element={<OrderPage />} />
             </Route>
             <Route path="gestor/login" element={<Login />} />
             <Route path="gestor" element={<AdminLayout />}>

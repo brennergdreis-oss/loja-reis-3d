@@ -1,35 +1,25 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import type { Product } from '../lib/types'
 import { money, waLink } from '../lib/format'
 import { ProductImage } from '../components/ProductImage'
 import { useStoreSettings } from '../lib/useStoreSettings'
-import { cartMessage, fmtCep, freeShippingHint, MAX_QTY, shipDays, shipLabel, useCart, type FreeRules, type ShipOption } from '../lib/cart'
-
-const CEP_KEY = 'reis3d-cep'
-interface Quote { sig: string; cep: string; options: ShipOption[]; note: string | null }
+import { cartMessage, freeShippingHint, MAX_QTY, useCart } from '../lib/cart'
+import { useShipping } from '../lib/useShipping'
+import { ShipOptions } from './ShipOptions'
 
 export default function CartPage() {
   const s = useStoreSettings()
   const cart = useCart()
   const [removed, setRemoved] = useState<string[]>([])
   const [sent, setSent] = useState(false)
-  // Frete (Melhor Envio): só aparece quando está ligado no Gestor
-  const [freteOn, setFreteOn] = useState(false)
-  const [freeRules, setFreeRules] = useState<FreeRules | null>(null)
-  const [cep, setCep] = useState(() => { try { return localStorage.getItem(CEP_KEY) ?? '' } catch { return '' } })
-  const [quote, setQuote] = useState<Quote | null>(null)
-  const [chosen, setChosen] = useState<string | null>(null)
-  const [quoting, setQuoting] = useState(false)
-  const [quoteError, setQuoteError] = useState<string | null>(null)
-
+  const frete = useShipping(cart.items)
+  const { freteOn, freeRules, cep, setCep, quote, validQuote, ship, quoting, quoteError, calcFrete } = frete
+  // Finalizar a compra no site (Mercado Pago / PIX): só aparece quando está ligado no Gestor
+  const [checkoutOn, setCheckoutOn] = useState(false)
   useEffect(() => {
-    supabase.rpc('frete_status').then(({ data }) => {
-      const d = data as (FreeRules & { enabled?: boolean }) | null
-      setFreteOn(!!d?.enabled)
-      if (d?.enabled) setFreeRules({ free_min: d.free_min, free_states: d.free_states ?? [], local_free_min: d.local_free_min, local_cep_from: d.local_cep_from, local_cep_to: d.local_cep_to })
-    })
+    supabase.rpc('loja_checkout_status').then(({ data }) => setCheckoutOn(!!(data as { enabled?: boolean } | null)?.enabled))
   }, [])
 
   useEffect(() => { document.title = `Carrinho | ${s.store_name}` }, [s])
@@ -54,32 +44,7 @@ export default function CartPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ids])
 
-  // A cotação vale para estes produtos e quantidades; mudou o carrinho, calcula de novo.
-  const qtyById = new Map<string, number>()
-  for (const i of cart.items) qtyById.set(i.product_id, (qtyById.get(i.product_id) ?? 0) + i.qty)
-  const sig = [...qtyById].sort().map(([id, q]) => `${id}:${q}`).join(',')
-  const validQuote = quote && quote.sig === sig ? quote : null
-  const option = validQuote?.options.find(o => o.id === chosen) ?? null
-  const ship = option && validQuote ? { ...option, cep: validQuote.cep } : null
   const grand = Math.round((cart.total + (ship?.price ?? 0)) * 100) / 100
-
-  async function calcFrete(e?: FormEvent) {
-    e?.preventDefault()
-    const digits = cep.replace(/\D/g, '')
-    if (digits.length !== 8) { setQuoteError('Digite os 8 números do CEP.'); return }
-    setQuoting(true); setQuoteError(null)
-    try { localStorage.setItem(CEP_KEY, digits) } catch { /* modo privado */ }
-    const items = [...qtyById].map(([product_id, qty]) => ({ product_id, qty }))
-    const { data, error } = await supabase.rpc('frete_cotar', { p_cep: digits, p_items: items })
-    setQuoting(false)
-    const r = data as { ok: boolean; cep?: string; options?: ShipOption[]; error?: string } | null
-    if (error || !r) { setQuote(null); setQuoteError('Não consegui calcular o frete agora. Tente de novo ou combine pelo WhatsApp.'); return }
-    if (!r.ok || !r.options?.length) { setQuote(null); setQuoteError(r.error ?? 'Não encontrei opções de entrega para esse CEP.'); return }
-    const options = r.options.map(o => ({ ...o, price: Number(o.price) }))
-    setQuote({ sig, cep: r.cep ?? digits, options, note: r.error ?? null })
-    setChosen(options[0].id) // a mais barata já vem marcada
-  }
-
   const savedCep = cep.replace(/\D/g, '')
   const hint = freeRules ? freeShippingHint(freeRules, cart.total, validQuote?.cep ?? (savedCep.length === 8 ? savedCep : null)) : null
 
@@ -134,40 +99,30 @@ export default function CartPage() {
             <form className="cart-cep" onSubmit={calcFrete}>
               <label>Calcular frete
                 <input inputMode="numeric" autoComplete="postal-code" placeholder="CEP" maxLength={9} value={cep}
-                  onChange={e => { setCep(e.target.value.replace(/[^\d-]/g, '')); setQuoteError(null) }} />
+                  onChange={e => setCep(e.target.value)} />
               </label>
               <button className="btn btn-outline" disabled={quoting}>{quoting ? 'Calculando...' : 'Calcular'}</button>
             </form>
             <a className="small" href="https://buscacepinter.correios.com.br/app/endereco/index.php" target="_blank" rel="noopener">Não sei meu CEP</a>
             {quoteError && <p className="alert error small">{quoteError}</p>}
             {quote && !validQuote && <p className="muted small">O carrinho mudou. Calcule o frete de novo.</p>}
-            {validQuote && (
-              <fieldset className="ship-options">
-                <legend className="muted small">Entrega para o CEP {fmtCep(validQuote.cep)}</legend>
-                {validQuote.note && <p className="muted small">{validQuote.note}</p>}
-                {validQuote.options.map((o, n) => (
-                  <label key={o.id} className={`ship-option${chosen === o.id ? ' on' : ''}`}>
-                    <input type="radio" name="frete" checked={chosen === o.id} onChange={() => setChosen(o.id)} />
-                    <span className="ship-name">{shipLabel(o)}
-                      {o.free ? <span className="tag tag-green">Frete grátis</span>
-                        : n === 0 && o.id !== 'retirada' && <span className="tag tag-green">Mais barato</span>}
-                      {o.days != null && <span className="muted small">Chega em até {shipDays(o.days)} (já com a produção)</span>}
-                    </span>
-                    <strong>{o.price > 0 ? money(o.price) : 'Grátis'}</strong>
-                  </label>
-                ))}
-              </fieldset>
-            )}
+            <ShipOptions s={frete} />
           </div>
         )}
         {ship && <div className="cart-total-row"><span>Total com entrega</span><strong className="price big">{money(grand)}</strong></div>}
-        <p className="muted small">
-          {ship
-            ? 'Ao finalizar, o pedido vai pronto para o nosso WhatsApp, com a entrega escolhida. Lá pedimos o endereço completo e enviamos a chave PIX para o pagamento.'
-            : 'Ao finalizar, o pedido vai pronto para o nosso WhatsApp. Lá pedimos o seu CEP e o endereço de entrega e enviamos a chave PIX para o pagamento.'}
-        </p>
-        <a className="btn btn-whats btn-lg cart-finish" href={waLink(s.whatsapp, msg)} target="_blank" rel="noopener"
-          onClick={() => setSent(true)}>Finalizar pedido pelo WhatsApp</a>
+        {checkoutOn ? (<>
+          <Link to="/finalizar" className="btn btn-primary btn-lg cart-finish">Finalizar compra</Link>
+          <p className="muted small">Você informa o endereço, escolhe a entrega e paga por PIX ou cartão aqui mesmo no site.</p>
+          <p className="small">Prefere falar com a gente? <a href={waLink(s.whatsapp, msg)} target="_blank" rel="noopener" onClick={() => setSent(true)}>Fechar o pedido pelo WhatsApp</a></p>
+        </>) : (<>
+          <p className="muted small">
+            {ship
+              ? 'Ao finalizar, o pedido vai pronto para o nosso WhatsApp, com a entrega escolhida. Lá pedimos o endereço completo e enviamos a chave PIX para o pagamento.'
+              : 'Ao finalizar, o pedido vai pronto para o nosso WhatsApp. Lá pedimos o seu CEP e o endereço de entrega e enviamos a chave PIX para o pagamento.'}
+          </p>
+          <a className="btn btn-whats btn-lg cart-finish" href={waLink(s.whatsapp, msg)} target="_blank" rel="noopener"
+            onClick={() => setSent(true)}>Finalizar pedido pelo WhatsApp</a>
+        </>)}
         {sent && (
           <div className="cart-sent">
             <p>Seu pedido foi aberto no WhatsApp. É só enviar a mensagem por lá.</p>
