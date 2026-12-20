@@ -42,7 +42,7 @@ export function formatWa(wa: string) {
 /** Janela de 24h do WhatsApp: só dá para responder de graça (e sem modelo aprovado) dentro dela. */
 export const windowOpen = (c: WaConversation) => !!c.last_customer_at && Date.now() - new Date(c.last_customer_at).getTime() < 24 * 3600_000
 
-export async function waCall<T = Record<string, unknown>>(path: 'send' | 'connect' | 'notify' | 'templates', body: unknown = {}): Promise<T> {
+export async function waCall<T = Record<string, unknown>>(path: 'send' | 'connect' | 'notify' | 'templates' | 'profile', body: unknown = {}): Promise<T> {
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
   if (!token) throw new Error('Faça login novamente.')

@@ -5,6 +5,7 @@ import { waCall, formatWa, NOTICE_KIND, NOTICE_SELECT, NOTICE_STATUS, notifyKick
 import { fmtDateTime } from '../lib/labels'
 import { onlyDigits } from '../lib/format'
 import { useToast } from '../components/Toast'
+import WhatsAppProfile from './WhatsAppProfile'
 
 interface Settings {
   access_token: string | null; phone_number_id: string | null; waba_id: string | null; app_id: string | null; app_secret: string | null
@@ -129,6 +130,8 @@ export default function WhatsAppSettings() {
           {steps.map(st => <li key={st.step}>{st.ok ? '✅' : '❌'} <strong>{st.step}</strong>{st.detail ? `: ${st.detail}` : ''}</li>)}
         </ul>}
       </fieldset>
+
+      <WhatsAppProfile connected={!!s.access_token && !!s.phone_number_id} />
 
       <fieldset className="panel"><legend>Conexão com a Meta (WhatsApp Business)</legend>
         <p className="muted small">Dados do app "Loja Reis 3D" no painel de desenvolvedores da Meta (WhatsApp &gt; Configuração da API). Os campos secretos ficam guardados só no banco e não aparecem de novo; deixe em branco para manter o que já está salvo.</p>
