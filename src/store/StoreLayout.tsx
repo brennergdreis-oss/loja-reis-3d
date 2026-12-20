@@ -35,7 +35,7 @@ export default function StoreLayout() {
       <header className="store-header">
         <div className="container store-header-inner">
           <Link to="/" className="brand" aria-label={`${s.company_name} - início`}>
-            <BrandLogo height={48} />
+            <BrandLogo height={52} />
           </Link>
           <nav className="store-nav" aria-label="Menu da loja">
             <NavLink to="/" end>Produtos</NavLink>
@@ -62,7 +62,7 @@ export default function StoreLayout() {
         <div className="footer-layers" aria-hidden="true" />
         <div className="container footer-grid">
           <div className="footer-brand">
-            <BrandLogo height={64} light />
+            <BrandLogo height={60} light />
             <p>Peças e presentes criados em impressão 3D, camada por camada, com carinho e acabamento caprichado.</p>
             <div className="footer-social">
               <a href={`https://instagram.com/${s.instagram}`} target="_blank" rel="noopener" aria-label={`Instagram @${s.instagram}`}>{IG_ICON}</a>
