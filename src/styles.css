@@ -399,3 +399,4 @@ code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; word-break: br
   .checkout-grid .checkout-summary { position: static; }
   .pix-copy { flex-direction: column; }
 }
+.order-help .btn { margin: 0; }

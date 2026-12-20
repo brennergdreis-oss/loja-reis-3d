@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import QRCode from 'qrcode'
 import { supabase } from '../lib/supabase'
-import { money, waLink } from '../lib/format'
+import { formatPhone, money, waLink } from '../lib/format'
 import { pixPayload } from '../lib/pix'
 import { useStoreSettings } from '../lib/useStoreSettings'
 
@@ -74,7 +74,7 @@ export default function OrderPage() {
   const paid = Number(p.saldo) <= 0
   const rejected = !paid && p.mp_status && ['rejected', 'cancelled'].includes(p.mp_status)
   const processing = !paid && p.mp_status && ['pending', 'in_process', 'authorized'].includes(p.mp_status)
-  const help = waLink(s.whatsapp, `Olá! Sobre o meu pedido nº ${p.pedido} feito no site.`)
+  const help = waLink(s.whatsapp, `Olá! Tenho uma dúvida sobre o meu pedido nº ${p.pedido}`)
 
   async function copy() {
     if (!pix) return
@@ -132,7 +132,12 @@ export default function OrderPage() {
         {p.entrega && <p className="muted small">Entrega: {p.entrega}</p>}
       </div>
 
-      <p className="muted small">Guarde o link desta página para acompanhar o pedido. Dúvidas? <a href={help} target="_blank" rel="noopener">Fale com a gente no WhatsApp</a>.</p>
+      <div className="panel order-help">
+        <h3>Dúvidas sobre o pedido nº {p.pedido}?</h3>
+        <p className="small">Chame a gente no WhatsApp <strong>{formatPhone(s.whatsapp)}</strong>. É só clicar abaixo que a mensagem já vai com o número do seu pedido.</p>
+        <a className="btn btn-whats" href={help} target="_blank" rel="noopener">Chamar no WhatsApp {formatPhone(s.whatsapp)}</a>
+      </div>
+      <p className="muted small">Guarde o link desta página para acompanhar o pedido.</p>
       <Link to="/" className="btn btn-outline">Continuar comprando</Link>
     </section>
   )
