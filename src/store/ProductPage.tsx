@@ -120,9 +120,6 @@ export default function ProductPage() {
               Produto adicionado ao carrinho. <Link to="/carrinho">Ver carrinho e finalizar</Link> ou <Link to="/">continuar comprando</Link>.
             </div>
           )}
-          {p.makerworld_url && (
-            <a className="makerworld" href={p.makerworld_url} target="_blank" rel="noopener">Baixar arquivo no MakerWorld ↗</a>
-          )}
         </div>
       </div>
     </article>
