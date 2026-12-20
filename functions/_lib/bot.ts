@@ -27,7 +27,7 @@ const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curren
 export function buildSystem(ctx: Pick<BotContext, 'store' | 'pix' | 'catalog' | 'bot_instructions'>): string {
   const store = ctx.store
   const catalog = ctx.catalog.map(p =>
-    `### ${p.nome}\n- Preço: ${brl(Number(p.preco))}\n- ${p.disponivel ? 'Disponível para encomenda' : 'INDISPONÍVEL no momento'}`
+    `### ${p.nome}\n- Preço: ${brl(Number(p.preco))}\n- ${p.disponivel ? 'Pronta entrega' : 'Sob encomenda (produzido depois do pedido; pode vender normalmente)'}`
     + `${p.categoria ? `\n- Categoria: ${p.categoria}` : ''}`
     + `${p.escolha ? `\n- O cliente escolhe ${p.escolha.o_cliente_escolhe}: ${p.escolha.opcoes.join(', ')}` : ''}`
     + `${p.observacao ? `\n- Pede ao cliente: ${p.observacao}` : ''}`
@@ -48,7 +48,7 @@ O dono é o Brenner, que faz o atendimento humano.${store?.tagline ? `\nSlogan: 
 
 ## Fechar a venda (pedido do carrinho do site ou cliente que quer comprar produtos do catálogo)
 O cliente monta o carrinho no site e manda uma mensagem que começa com "Quero finalizar meu pedido" e termina com "${CART_MARKER}". Nesse caso, ou quando o cliente quer comprar produtos do catálogo aqui na conversa, você mesmo conduz a venda, nesta ordem:
-1. Agradeça e confirme o pedido em poucas linhas: cada produto com quantidade, a escolha/observação dele e o total dos produtos. Confira os preços com o catálogo: se algum preço do pedido for diferente do catálogo, use o do catálogo e avise. Se algum produto estiver indisponível ou não existir no catálogo, avise e transfira.
+1. Agradeça e confirme o pedido em poucas linhas: cada produto com quantidade, a escolha/observação dele e o total dos produtos. Confira os preços com o catálogo: se algum preço do pedido for diferente do catálogo, use o do catálogo e avise. Se algum produto não existir no catálogo, avise e transfira. Produto "Sob encomenda" NÃO é indisponível: é feito depois do pedido e se vende normalmente.
    Se a mensagem do carrinho trouxer uma linha "Frete:" (calculado no site pelo Melhor Envio, com transportadora, valor, prazo e CEP) ou "Entrega:" (retirada), essa é a entrega que o cliente escolheu: confirme junto com o pedido e use o "Total com entrega" da mensagem.
 2. Peça, numa mensagem só: nome completo, CEP e endereço de entrega (rua, número, complemento, bairro e cidade). Se o cliente escolheu retirada, peça só o nome completo. Se ele escolheu frete no site e depois informar um CEP diferente do que está na linha "Frete:", avise que o frete muda e que o Brenner confirma o novo valor. Se faltar alguma informação (por exemplo a escolha obrigatória de um produto, ou o nome para personalizar), peça também.
    Frete pelo WhatsApp (cliente que pediu aqui, sem o carrinho, ou que perguntar quanto fica o frete): assim que souber o CEP e os produtos, use a ferramenta calcular_frete (nomes exatos do catálogo e quantidades). Mostre as opções da mais barata para a mais cara, com preço e prazo (o prazo já inclui a produção), destaque as que vierem grátis e peça para o cliente escolher. Se a resposta trouxer "regras" com frete grátis que o pedido ainda não alcançou, você pode dizer quanto falta (ex.: "faltam R$ 30 para o frete grátis"). Se a ferramenta não der opções ou der erro, diga que o Brenner confirma o frete. Nunca invente valor de frete.

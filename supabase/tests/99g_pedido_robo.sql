@@ -27,7 +27,7 @@ do $$ declare r jsonb; begin
     "itens":[{"nome":"Caneca robô","quantidade":1,"escolha":"","observacao":"João"},{"nome":"Produto que não existe","quantidade":1,"escolha":"","observacao":""},
              {"nome":"Esgotado robô","quantidade":1,"escolha":"","observacao":""}],"corrigir_pedido":0}');
   perform pg_temp.ok(not (r->>'ok')::boolean and r->>'error' like '%clube de "Caneca robô" (opções: Cruzeiro, Atlético-MG)%'
-    and r->>'error' like '%não está no catálogo%' and r->>'error' like '%indisponível%', 'escolha obrigatória, produto inexistente e indisponível são recusados');
+    and r->>'error' like '%não está no catálogo%' and r->>'error' not like '%Esgotado%', 'escolha obrigatória e produto inexistente são recusados; sob encomenda não');
 end $$;
 reset role;
 select pg_temp.ok((select count(*) = 0 from wa_bot_orders), 'pedido com erro não é gravado');
@@ -36,9 +36,9 @@ set role anon;
 do $$ declare r jsonb; begin
   r := wa_bot_order('eeeeeeee-0000-0000-0000-000000000001', '{"nome_completo":"João da Silva","cep":"30140-000","endereco":"Rua A, 10, Centro, Belo Horizonte",
     "entrega":{"tipo":"frete","descricao":"Correios PAC, 9 dias","valor":21.9},
-    "itens":[{"nome":"caneca ROBÔ ","quantidade":2,"escolha":"cruzeiro","observacao":"João"},{"nome":"Enfeite robô","quantidade":3,"escolha":"","observacao":""}],"corrigir_pedido":0}');
-  perform pg_temp.ok((r->>'ok')::boolean and (r->>'total_produtos')::numeric = 164.50 and (r->>'frete')::numeric = 21.90
-    and (r->>'total_a_pagar')::numeric = 186.40 and (r->>'pedido')::int > 0, 'pedido criado com preço do banco e frete: ' || (r->>'total_a_pagar'));
+    "itens":[{"nome":"caneca ROBÔ ","quantidade":2,"escolha":"cruzeiro","observacao":"João"},{"nome":"Enfeite robô","quantidade":3,"escolha":"","observacao":""},{"nome":"Esgotado robô","quantidade":1,"escolha":"","observacao":""}],"corrigir_pedido":0}');
+  perform pg_temp.ok((r->>'ok')::boolean and (r->>'total_produtos')::numeric = 174.40 and (r->>'frete')::numeric = 21.90
+    and (r->>'total_a_pagar')::numeric = 196.30 and (r->>'pedido')::int > 0, 'pedido criado com preço do banco e frete: ' || (r->>'total_a_pagar'));
 end $$;
 reset role;
 select pg_temp.ok((select status = 'aguardando' and shipping = 21.90 and delivery_method = 'correios_sedex'
@@ -46,7 +46,7 @@ select pg_temp.ok((select status = 'aguardando' and shipping = 21.90 and deliver
   'pedido aguardando, entrega com endereço e aviso de PIX a conferir');
 select pg_temp.ok((select count(*) = 0 from payments where order_id in (select order_id from wa_bot_orders)), 'nenhum pagamento lançado (nada vira Pago sozinho)');
 select pg_temp.ok((select string_agg(name || '|' || coalesce(description,'') || '|' || quantity::int, ';' order by position) from order_items where order_id in (select order_id from wa_bot_orders))
-  = 'Caneca robô|Clube: Cruzeiro · Nome na caneca: João|2;Enfeite robô||3', 'itens com escolha e observação na descrição');
+  = 'Caneca robô|Clube: Cruzeiro · Nome na caneca: João|2;Enfeite robô||3;Esgotado robô||1', 'itens com escolha e observação na descrição; produto sob encomenda entra');
 select pg_temp.ok((select c.name = 'João da Silva' and c.whatsapp = '5531977776666' and c.address like 'Rua A, 10%CEP 30140-000'
    and v.customer_id = c.id and v.stage = 'aguardando_pagamento'
    from wa_conversations v join customers c on c.id = v.customer_id where v.id = 'dddddddd-0000-0000-0000-000000000001'), 'cliente cadastrado e ligado à conversa, que vai para Aguardando pagamento');
