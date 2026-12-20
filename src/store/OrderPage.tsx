@@ -32,16 +32,23 @@ export default function OrderPage() {
   useEffect(() => {
     let stop = false
     let timer: ReturnType<typeof setTimeout>
+    let paid = false
     async function load() {
+      clearTimeout(timer)
       const { data, error } = await supabase.rpc('loja_pedido', { p_token: token })
       if (stop) return
       const r = (error ? { ok: false, error: 'Não consegui abrir o pedido agora. Atualize a página.' } : data) as Pedido
       setP(r)
+      paid = r.ok && Number(r.saldo) <= 0
       // enquanto falta pagar, confere de novo (o Mercado Pago avisa em segundos)
-      if (r.ok && Number(r.saldo) > 0) timer = setTimeout(load, r.pagamento === 'mercadopago' ? 8000 : 20000)
+      if (r.ok && !paid) timer = setTimeout(load, r.pagamento === 'mercadopago' ? 5000 : 20000)
     }
+    // o cliente voltou da aba do pagamento: confere na hora
+    const onBack = () => { if (document.visibilityState === 'visible' && !paid) load() }
+    document.addEventListener('visibilitychange', onBack)
+    window.addEventListener('focus', onBack)
     load()
-    return () => { stop = true; clearTimeout(timer) }
+    return () => { stop = true; clearTimeout(timer); document.removeEventListener('visibilitychange', onBack); window.removeEventListener('focus', onBack) }
   }, [token])
 
   const pix = p?.ok && p.pix && Number(p.saldo) > 0
@@ -90,9 +97,10 @@ export default function OrderPage() {
           {rejected && <p className="alert error small">O pagamento não foi aprovado. Tente de novo com outro cartão ou pague por PIX.</p>}
           {processing
             ? <p>O Mercado Pago está confirmando o pagamento. Esta página atualiza sozinha.</p>
-            : <p>Pague por PIX, cartão (até 12x) ou boleto no Mercado Pago. Assim que for aprovado, esta página mostra a confirmação.</p>}
+            : <p>Pedido registrado! Clique em "Pagar agora": o Mercado Pago abre em outra aba, com PIX, cartão (até 12x) ou boleto.
+                Depois de pagar, <strong>volte para esta página</strong>: a confirmação aparece aqui sozinha em alguns segundos.</p>}
           {p.link
-            ? <a className="btn btn-primary btn-lg" href={p.link}>{rejected ? 'Tentar pagar de novo' : 'Pagar agora'}</a>
+            ? <a className="btn btn-primary btn-lg" href={p.link} target="_blank" rel="noopener">{rejected ? 'Tentar pagar de novo' : 'Pagar agora'}</a>
             : <p className="alert warn small">O link de pagamento ainda está sendo gerado. Espere alguns segundos ou fale com a gente pelo WhatsApp.</p>}
         </div>
       ) : (

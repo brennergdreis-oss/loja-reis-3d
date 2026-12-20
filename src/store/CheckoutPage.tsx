@@ -100,7 +100,8 @@ export default function CheckoutPage() {
       return setError(r.error ?? 'Confira os dados.')
     }
     cart.clear()
-    if (r.link) { window.location.assign(r.link); return }
+    // Vai para a página do pedido (não direto ao Mercado Pago): o pagamento abre em outra aba e
+    // esta página mostra a confirmação sozinha quando o cliente volta.
     nav(`/pedido/${r.token}`, { replace: true })
   }
 
@@ -189,7 +190,7 @@ export default function CheckoutPage() {
           <div className="cart-total-row"><span>Total</span><strong className="price big">{money(grand)}</strong></div>
           {error && <p className="alert error small">{error}</p>}
           <button className="btn btn-primary btn-lg cart-finish" disabled={busy || (st.frete && !ship)}>
-            {busy ? 'Registrando o pedido...' : pay === 'mercadopago' ? 'Ir para o pagamento' : 'Fazer pedido e pagar com PIX'}
+            {busy ? 'Registrando o pedido...' : pay === 'mercadopago' ? 'Fazer pedido e ir para o pagamento' : 'Fazer pedido e pagar com PIX'}
           </button>
           <p className="muted small">Os preços e o frete são conferidos de novo ao registrar o pedido.</p>
         </aside>
