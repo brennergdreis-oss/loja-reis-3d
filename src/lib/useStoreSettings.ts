@@ -4,7 +4,7 @@ import type { StoreSettings } from './types'
 
 const FALLBACK: StoreSettings = {
   id: 1, store_name: 'Loja Reis 3D', company_name: 'Reis Impressão 3D',
-  whatsapp: '553128800363', instagram: 'reis.impressao3d', tagline: null,
+  whatsapp: '553128800363', instagram: 'reis.impressao3d', tagline: null, email: 'contato@reis3d.com.br',
 }
 
 let cache: StoreSettings | null = null

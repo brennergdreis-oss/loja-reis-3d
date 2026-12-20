@@ -11,7 +11,7 @@ export interface Product {
   ship_weight_g?: number | null; ship_length_cm?: number | null; ship_width_cm?: number | null; ship_height_cm?: number | null
 }
 export interface StoreSettings {
-  id: number; store_name: string; company_name: string; whatsapp: string; instagram: string; tagline: string | null; show_instagram?: boolean
+  id: number; store_name: string; company_name: string; whatsapp: string; instagram: string; tagline: string | null; email?: string | null; show_instagram?: boolean
 }
 export interface BusinessSettings {
   id: number; pix_key: string | null; pix_holder: string; pix_bank: string; pix_city: string

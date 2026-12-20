@@ -12,7 +12,7 @@ type Form = Record<string, string>
 
 const STORE_FIELDS: [keyof StoreSettings, string][] = [
   ['store_name', 'Nome da loja'], ['company_name', 'Empresa'], ['whatsapp', 'WhatsApp da loja (com DDD)'],
-  ['instagram', 'Instagram (sem @)'], ['tagline', 'Frase de destaque da loja'],
+  ['instagram', 'Instagram (sem @)'], ['email', 'E-mail da loja'], ['tagline', 'Frase de destaque da loja'],
 ]
 const PIX_FIELDS: [keyof BusinessSettings, string][] = [
   ['pix_key', 'Chave PIX'], ['pix_holder', 'Titular'], ['pix_bank', 'Banco'], ['pix_city', 'Cidade do titular (para o QR Code)'],
@@ -45,7 +45,7 @@ export default function SettingsAdmin() {
     e.preventDefault()
     if (!form) return
     const store: Record<string, unknown> = {}
-    for (const [k] of STORE_FIELDS) store[k] = form[k].trim() || (k === 'tagline' ? null : form[k])
+    for (const [k] of STORE_FIELDS) store[k] = form[k].trim() || (k === 'tagline' || k === 'email' ? null : form[k])
     const biz: Record<string, unknown> = {}
     for (const [k] of PIX_FIELDS) biz[k] = form[k].trim() || null
     for (const [k, label] of COST_FIELDS) {

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { waCall } from '../lib/whatsapp'
 import { useToast } from '../components/Toast'
+import { supabase } from '../lib/supabase'
 
 // Perfil comercial do número da loja no WhatsApp (o que o cliente vê ao tocar no nome da loja).
 interface Profile { about?: string; description?: string; address?: string; email?: string; websites?: string[]; vertical?: string; profile_picture_url?: string }
@@ -12,7 +13,7 @@ const VERTICALS: [string, string][] = [
 const DEFAULTS = {
   about: 'Peças e presentes personalizados em impressão 3D',
   description: 'Reis Impressão 3D: decoração, presentes, enfeites de Natal, peças religiosas e encomendas personalizadas, impressos em 3D com acabamento caprichado. Compre pelo site ou fale com a gente aqui.',
-  site1: 'https://reis3d.com.br', site2: 'https://www.instagram.com/reis.impressao3d', vertical: 'RETAIL',
+  email: 'contato@reis3d.com.br', site1: 'https://reis3d.com.br', site2: 'https://www.instagram.com/reis.impressao3d', vertical: 'RETAIL',
 }
 
 /** Recorta no centro e reduz para 640x640 JPG (o WhatsApp mostra a foto redonda). */
@@ -41,12 +42,13 @@ export default function WhatsAppProfile({ connected }: { connected: boolean }) {
   const [fromIg, setFromIg] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const storeEmail = useRef(DEFAULTS.email)
 
   function fill(p: Profile) {
     setCur(p)
     const w = p.websites ?? []
     setF({
-      about: p.about || DEFAULTS.about, description: p.description || DEFAULTS.description, address: p.address ?? '', email: p.email ?? '',
+      about: p.about || DEFAULTS.about, description: p.description || DEFAULTS.description, address: p.address ?? '', email: p.email || storeEmail.current,
       site1: w[0] || DEFAULTS.site1, site2: w.length ? (w[1] ?? '') : DEFAULTS.site2,
       vertical: p.vertical && p.vertical !== 'UNDEFINED' ? p.vertical : DEFAULTS.vertical,
     })
@@ -54,9 +56,12 @@ export default function WhatsAppProfile({ connected }: { connected: boolean }) {
 
   useEffect(() => {
     if (!connected) return
-    waCall<{ ok: boolean; profile?: Profile; error?: string }>('profile', { action: 'get' })
-      .then(r => { if (r.profile) fill(r.profile); else setErr(r.error ?? 'Não consegui ler o perfil.') })
-      .catch(e => setErr((e as Error).message))
+    (async () => {
+      const { data } = await supabase.from('store_settings').select('email').eq('id', 1).maybeSingle()
+      if (data?.email) storeEmail.current = data.email
+      const r = await waCall<{ ok: boolean; profile?: Profile; error?: string }>('profile', { action: 'get' })
+      if (r.profile) fill(r.profile); else setErr(r.error ?? 'Não consegui ler o perfil.')
+    })().catch(e => setErr((e as Error).message))
   }, [connected])
 
   async function pick(file: File | undefined) {
