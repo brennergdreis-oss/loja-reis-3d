@@ -1,8 +1,5 @@
 import { useEffect } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
-import '@fontsource/fredoka/latin-500.css'
-import '@fontsource/fredoka/latin-600.css'
-import '@fontsource/fredoka/latin-700.css'
 import './store.css'
 import { BrandLogo } from '../components/BrandLogo'
 import { useStoreSettings } from '../lib/useStoreSettings'

@@ -1,5 +1,9 @@
 /* ===== Visual da loja pública (cores da logo Reis: roxo + laranja) =====
    Tudo aqui fica dentro de .store para não mexer no Gestor. */
+/* fonte Fredoka junto com o site (sem depender de pacote instalado na hora do build) */
+@font-face { font-family: "Fredoka"; font-style: normal; font-weight: 500; font-display: swap; src: url("../assets/fonts/fredoka-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Fredoka"; font-style: normal; font-weight: 600; font-display: swap; src: url("../assets/fonts/fredoka-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Fredoka"; font-style: normal; font-weight: 700; font-display: swap; src: url("../assets/fonts/fredoka-latin-700-normal.woff2") format("woff2"); }
 .store {
   --p-950: #1c0533; --p-900: #2a0845; --p-800: #3d0f66; --p-700: #52198a; --p-500: #7b3fc4; --p-100: #efe6fb; --p-50: #f7f2fd;
   --o-600: #e06a10; --o-500: #f07f22; --o-400: #ff9a3d; --o-100: #ffeedd;
