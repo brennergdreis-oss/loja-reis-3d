@@ -2,10 +2,17 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { supabase, friendlyError } from '../lib/supabase'
 import type { Category, Product } from '../lib/types'
-import { money, normalizeSearch } from '../lib/format'
+import { money, normalizeSearch, waLink } from '../lib/format'
 import { ProductImage } from '../components/ProductImage'
 import { useStoreSettings } from '../lib/useStoreSettings'
 import InstagramStrip from './InstagramStrip'
+
+const STEPS = [
+  { t: 'Escolha sua peça', d: 'Navegue pelo catálogo, escolha o modelo, a opção e a quantidade.' },
+  { t: 'Pague com segurança', d: 'PIX ou cartão pelo Mercado Pago, direto aqui no site.' },
+  { t: 'Imprimimos para você', d: 'Sua peça ganha forma na impressora 3D, camada por camada, com acabamento conferido.' },
+  { t: 'Chega até você', d: 'Enviamos para todo o Brasil. Acompanhe tudo em Minhas encomendas.' },
+]
 
 export default function Catalog() {
   const s = useStoreSettings()
@@ -40,6 +47,18 @@ export default function Catalog() {
   }, [products, categories, q, cat])
 
   const usedCats = categories.filter(c => products?.some(p => p.category_id === c.id))
+  // vitrine do topo: um produto com foto de cada categoria (até 3)
+  const showcase = useMemo(() => {
+    const withPhoto = (products ?? []).filter(p => p.image_path)
+    const picked: Product[] = []
+    for (const c of usedCats) {
+      const p = withPhoto.find(x => x.category_id === c.id)
+      if (p) picked.push(p)
+      if (picked.length === 3) break
+    }
+    for (const p of withPhoto) { if (picked.length >= 3) break; if (!picked.includes(p)) picked.push(p) }
+    return picked
+  }, [products, usedCats])
 
   function setParam(k: string, v: string) {
     const next = new URLSearchParams(params)
@@ -47,43 +66,114 @@ export default function Catalog() {
     setParams(next, { replace: true })
   }
 
+  const custom = waLink(s.whatsapp, 'Olá! Quero fazer uma peça personalizada em impressão 3D.')
+
   return (
     <>
       <section className="hero">
-        <h1>{s.tagline || 'Ideias que ganham forma em impressão 3D'}</h1>
-        <p>Produtos prontos e peças personalizadas feitas com cuidado pela {s.company_name}.</p>
-        <input className="search" type="search" placeholder="Buscar produtos..." value={q}
-          onChange={e => setParam('q', e.target.value)} aria-label="Buscar produtos" />
+        <div className="hero-bed" aria-hidden="true" />
+        <div className="hero-text">
+          <span className="eyebrow"><span className="eyebrow-dot" />Impressão 3D sob encomenda</span>
+          <h1>{s.tagline || <>Ideias que ganham forma, <span className="hl">camada por camada</span>.</>}</h1>
+          <p>Decoração, presentes, brinquedos articulados e peças personalizadas, feitos com cuidado pela {s.company_name}.</p>
+          <div className="hero-search">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input className="search" type="search" placeholder="Buscar: presépio, caneca, dinossauro..." value={q}
+              onChange={e => setParam('q', e.target.value)} aria-label="Buscar produtos" />
+          </div>
+          <div className="hero-ctas">
+            <a href="#produtos" className="btn btn-primary btn-lg">Ver produtos</a>
+            <a href={custom} target="_blank" rel="noopener" className="btn btn-ghost btn-lg">Quero uma peça personalizada</a>
+          </div>
+        </div>
+        <div className="hero-art" aria-hidden={showcase.length === 0}>
+          {showcase.map((p, i) => (
+            <Link key={p.id} to={`/produto/${p.slug}`} className={`float-card fc-${i}`} tabIndex={-1}>
+              <ProductImage path={p.image_path} alt={p.name} />
+            </Link>
+          ))}
+          <div className="nozzle" aria-hidden="true"><span /></div>
+        </div>
       </section>
 
-      {usedCats.length > 0 && (
-        <nav className="chips" aria-label="Categorias">
-          <button className={`chip ${!cat ? 'active' : ''}`} onClick={() => setParam('categoria', '')}>Todos</button>
-          {usedCats.map(c => (
-            <button key={c.id} className={`chip ${cat === c.slug ? 'active' : ''}`} onClick={() => setParam('categoria', c.slug)}>{c.name}</button>
+      <ul className="perks">
+        <li><span className="perk-ic">💳</span><div><strong>PIX ou cartão</strong><small>Pagamento seguro pelo Mercado Pago</small></div></li>
+        <li><span className="perk-ic">📦</span><div><strong>Envio para todo o Brasil</strong><small>Frete calculado no carrinho pelo CEP</small></div></li>
+        <li><span className="perk-ic">🎨</span><div><strong>Feito sob encomenda</strong><small>Cada peça é impressa especialmente para você</small></div></li>
+        <li><span className="perk-ic">💬</span><div><strong>Atendimento no WhatsApp</strong><small>Tire dúvidas e peça orçamentos</small></div></li>
+      </ul>
+
+      <section id="produtos" className="catalog">
+        <div className="section-intro">
+          <div>
+            <span className="kicker">Catálogo</span>
+            <h2>{q ? `Resultados para "${q}"` : 'Nossos produtos'}</h2>
+          </div>
+          {products && <span className="count">{filtered.length} {filtered.length === 1 ? 'produto' : 'produtos'}</span>}
+        </div>
+
+        {usedCats.length > 0 && (
+          <nav className="chips" aria-label="Categorias">
+            <button className={`chip ${!cat ? 'active' : ''}`} onClick={() => setParam('categoria', '')}>Todos</button>
+            {usedCats.map(c => (
+              <button key={c.id} className={`chip ${cat === c.slug ? 'active' : ''}`} onClick={() => setParam('categoria', c.slug)}>{c.name}</button>
+            ))}
+          </nav>
+        )}
+
+        {error && <div className="alert error">Não foi possível carregar os produtos: {error}</div>}
+        {!products && !error && <div className="grid">{Array.from({ length: 8 }, (_, i) => <div key={i} className="card skeleton" />)}</div>}
+        {products && products.length === 0 && <p className="empty">Em breve novos produtos por aqui.</p>}
+        {products && products.length > 0 && filtered.length === 0 && (
+          <div className="empty">
+            <p>Nenhum produto encontrado para sua busca.</p>
+            <a className="btn btn-outline" href={custom} target="_blank" rel="noopener">Pedir uma peça personalizada</a>
+          </div>
+        )}
+
+        <div className="grid">
+          {filtered.map(p => (
+            <Link key={p.id} to={`/produto/${p.slug}`} className="card product-card">
+              <div className="product-thumb">
+                <ProductImage path={p.image_path} alt={p.name} />
+                {!p.available && <span className="badge badge-order">Sob encomenda</span>}
+              </div>
+              <div className="product-info">
+                <h3>{p.name}</h3>
+                <div className="product-foot">
+                  <span className="price">{money(p.price)}</span>
+                  <span className="see" aria-hidden="true">Ver →</span>
+                </div>
+              </div>
+            </Link>
           ))}
-        </nav>
-      )}
+        </div>
+      </section>
 
-      {error && <div className="alert error">Não foi possível carregar os produtos: {error}</div>}
-      {!products && !error && <div className="grid">{Array.from({ length: 6 }, (_, i) => <div key={i} className="card skeleton" />)}</div>}
-      {products && products.length === 0 && <p className="empty">Em breve novos produtos por aqui.</p>}
-      {products && products.length > 0 && filtered.length === 0 && <p className="empty">Nenhum produto encontrado para sua busca.</p>}
+      <section id="como-funciona" className="how">
+        <span className="kicker">Como funciona</span>
+        <h2>Do clique até a sua casa</h2>
+        <ol className="steps">
+          {STEPS.map((st, i) => (
+            <li key={st.t} className="step">
+              <span className="step-n">{i + 1}</span>
+              <h3>{st.t}</h3>
+              <p>{st.d}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
 
-      <div className="grid">
-        {filtered.map(p => (
-          <Link key={p.id} to={`/produto/${p.slug}`} className="card product-card">
-            <div className="product-thumb">
-              <ProductImage path={p.image_path} alt={p.name} />
-              {!p.available && <span className="badge badge-muted">Sob encomenda</span>}
-            </div>
-            <div className="product-info">
-              <h3>{p.name}</h3>
-              <span className="price">{money(p.price)}</span>
-            </div>
-          </Link>
-        ))}
-      </div>
+      <section className="custom-cta">
+        <div className="custom-layers" aria-hidden="true" />
+        <div className="custom-text">
+          <span className="kicker light">Peça personalizada</span>
+          <h2>Tem uma ideia? A gente imprime.</h2>
+          <p>Presentes, lembrancinhas, decoração com o seu tema ou uma peça sob medida. Mande sua ideia, foto ou medida pelo WhatsApp e receba um orçamento.</p>
+        </div>
+        <a className="btn btn-whats btn-lg" href={custom} target="_blank" rel="noopener">Pedir orçamento no WhatsApp</a>
+      </section>
+
       {s.show_instagram !== false && <InstagramStrip handle={s.instagram} />}
     </>
   )

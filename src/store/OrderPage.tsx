@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { formatPhone, money, waLink } from '../lib/format'
 import { pixPayload } from '../lib/pix'
 import { useStoreSettings } from '../lib/useStoreSettings'
+import { rememberOrder } from '../lib/myOrders'
 
 interface Pedido {
   ok: boolean; error?: string
@@ -39,6 +40,7 @@ export default function OrderPage() {
       if (stop) return
       const r = (error ? { ok: false, error: 'Não consegui abrir o pedido agora. Atualize a página.' } : data) as Pedido
       setP(r)
+      if (r.ok && token) rememberOrder({ token, pedido: r.pedido, criado: r.criado, total: Number(r.total) })
       paid = r.ok && Number(r.saldo) <= 0
       // enquanto falta pagar, confere de novo (o Mercado Pago avisa em segundos)
       if (r.ok && !paid) timer = setTimeout(load, r.pagamento === 'mercadopago' ? 5000 : 20000)
@@ -137,7 +139,7 @@ export default function OrderPage() {
         <p className="small">Chame a gente no WhatsApp <strong>{formatPhone(s.whatsapp)}</strong>. É só clicar abaixo que a mensagem já vai com o número do seu pedido.</p>
         <a className="btn btn-whats" href={help} target="_blank" rel="noopener">Chamar no WhatsApp {formatPhone(s.whatsapp)}</a>
       </div>
-      <p className="muted small">Guarde o link desta página para acompanhar o pedido.</p>
+      <p className="muted small">Este pedido fica salvo em <Link to="/minhas-encomendas">Minhas encomendas</Link> neste aparelho. Guarde também o link desta página para abrir em outro lugar.</p>
       <Link to="/" className="btn btn-outline">Continuar comprando</Link>
     </section>
   )
