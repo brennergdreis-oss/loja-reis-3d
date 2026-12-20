@@ -61,6 +61,15 @@ export default function Conversa() {
     setC({ ...c, ...values }); if (okMsg) toast(okMsg)
   }
 
+  async function closeConversation() {
+    if (!c) return
+    if (!confirm('Encerrar este atendimento? A conversa vai para Concluído e, quando o cliente mandar a próxima mensagem, o robô começa um atendimento novo.')) return
+    const { error } = await supabase.rpc('wa_close_conversation', { p_conv: c.id })
+    if (error) return toast(friendlyError(error), 'error')
+    toast('Atendimento encerrado. O robô atende a próxima mensagem do cliente.')
+    load()
+  }
+
   async function send(e: FormEvent) {
     e.preventDefault()
     if (!c || !text.trim()) return
@@ -93,6 +102,7 @@ export default function Conversa() {
           {c.mode === 'robo'
             ? <button className="btn btn-primary" onClick={() => patch({ mode: 'humano' }, 'Você assumiu a conversa. O robô parou de responder este cliente.')}>Assumir conversa</button>
             : <button className="btn btn-outline" onClick={() => patch({ mode: 'robo', needs_human: false }, 'O robô voltou a responder este cliente.')}>Devolver ao robô</button>}
+          <button className="btn btn-outline" onClick={closeConversation} title="Fecha este atendimento; a próxima mensagem do cliente começa do zero com o robô">Encerrar atendimento</button>
           <a className="btn btn-whats" href={`https://wa.me/${c.wa_id}`} target="_blank" rel="noopener">Abrir no WhatsApp</a>
         </div>
       </div>
