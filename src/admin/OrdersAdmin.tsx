@@ -105,10 +105,11 @@ export default function OrdersAdmin() {
                 {Number(o.balance) > 0 && <> · <span className="txt-red">saldo {money(o.balance)}</span></>}</div>
               {botOrders.has(o.id) && <div className="row-tags">
                 <span className="tag tag-blue" style={{ cursor: 'default' }}>🤖 Robô do WhatsApp</span>
-                {Number(o.paid) === 0 && Number(o.balance) > 0 && <span className="tag tag-red" style={{ cursor: 'default' }}>PIX a conferir</span>}
+                {!siteOrders.has(o.id) && Number(o.paid) === 0 && Number(o.balance) > 0 && <span className="tag tag-red" style={{ cursor: 'default' }}>PIX a conferir</span>}
               </div>}
               {siteOrders.has(o.id) && <div className="row-tags">
-                <span className="tag tag-blue" style={{ cursor: 'default' }}>🛒 Site · {siteOrders.get(o.id) === 'pix' ? 'PIX direto' : 'Mercado Pago'}</span>
+                {!botOrders.has(o.id) && <span className="tag tag-blue" style={{ cursor: 'default' }}>🛒 Site</span>}
+                <span className="tag tag-blue" style={{ cursor: 'default' }}>{siteOrders.get(o.id) === 'pix' ? 'PIX direto' : 'Mercado Pago'}</span>
                 {Number(o.paid) === 0 && Number(o.balance) > 0 && <span className="tag tag-red" style={{ cursor: 'default' }}>{siteOrders.get(o.id) === 'pix' ? 'PIX a conferir' : 'Aguardando pagamento'}</span>}
               </div>}
               {catsOf(o).length > 0 && <div className="row-tags">

@@ -156,7 +156,7 @@ export default function Conversa() {
           {botOrders.length > 0 && <fieldset className="panel"><legend>Pedidos feitos pelo robô</legend>
             {botOrders.map(b => (
               <div key={b.id} className="kv"><span><Link to={`/gestor/pedidos/${b.id}`}>Pedido nº {b.number}</Link></span>
-                {money(b.total)} · {Number(b.paid) === 0 && Number(b.total) > 0 ? <span className="txt-red">PIX a conferir</span> : STATUS[b.status].label}</div>
+                {money(b.total)} · {Number(b.paid) === 0 && Number(b.total) > 0 ? <span className="txt-red">aguardando pagamento</span> : STATUS[b.status].label}</div>
             ))}
           </fieldset>}
           <fieldset className="panel"><legend>Anotações</legend>

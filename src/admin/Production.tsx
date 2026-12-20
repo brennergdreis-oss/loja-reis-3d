@@ -68,7 +68,7 @@ export default function Production() {
         <div key={o.id} className="panel">
           <div className="production-head">
             <Link to={`/gestor/pedidos/${o.id}`}><strong>Pedido nº {o.number} · {o.customer_name}</strong></Link>
-            {bot.has(o.id) && Number(o.paid) === 0 && Number(o.balance) > 0 && <> <span className="tag tag-red" style={{ cursor: 'default' }}>PIX a conferir</span></>}
+            {bot.has(o.id) && !site.has(o.id) && Number(o.paid) === 0 && Number(o.balance) > 0 && <> <span className="tag tag-red" style={{ cursor: 'default' }}>PIX a conferir</span></>}
             {site.has(o.id) && Number(o.paid) === 0 && Number(o.balance) > 0 && <> <span className="tag tag-red" style={{ cursor: 'default' }}>{site.get(o.id) === 'pix' ? 'PIX a conferir' : 'Não pago (site)'}</span></>}
             <StatusBadge status={o.status} />
             {o.due_date && <span className="muted small">prazo {fmtDate(o.due_date)}</span>}

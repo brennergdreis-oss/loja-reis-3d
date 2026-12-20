@@ -115,7 +115,7 @@ export default function OrderDetail() {
         </div>
       </div>
 
-      {botConv && Number(o.paid) === 0 && balance > 0 && (
+      {botConv && !site && Number(o.paid) === 0 && balance > 0 && (
         <div className="panel highlight">
           <strong>🤖 Pedido feito pelo robô do WhatsApp.</strong> O cliente recebeu a chave PIX de {money(balance)}. Confira o comprovante na conversa e registre o pagamento.
           Antes disso, não produza o pedido.
@@ -139,12 +139,12 @@ export default function OrderDetail() {
           </div>)
         return (
           <p className={unpaid ? 'panel warn small' : 'muted small'}>
-            🛒 Pedido feito no site · {site.pay_method === 'pix' ? 'PIX direto' : 'Mercado Pago'}
+            {botConv ? '🤖 Pedido do robô' : '🛒 Pedido feito no site'} · {site.pay_method === 'pix' ? 'PIX direto' : 'Mercado Pago'}
             {site.pay_method === 'mercadopago' && unpaid && <> · <strong>ainda não pago</strong>{site.mp_status ? ` (Mercado Pago: ${MP_STATUS[site.mp_status] ?? site.mp_status})` : ' (cliente ainda não pagou)'}. O pagamento entra sozinho quando o Mercado Pago aprovar.</>}
             {' · '}<a href={page} target="_blank" rel="noopener">página do cliente</a>
           </p>)
       })()}
-      {botConv && !(Number(o.paid) === 0 && balance > 0) && (
+      {botConv && (site || !(Number(o.paid) === 0 && balance > 0)) && (
         <p className="muted small">🤖 Pedido feito pelo robô do WhatsApp · <Link to={`/gestor/atendimento/${botConv}`}>ver conversa</Link></p>
       )}
 

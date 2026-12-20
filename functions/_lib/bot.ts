@@ -14,6 +14,8 @@ interface BotContext {
   store: { store_name: string; company_name: string; whatsapp: string; instagram: string; tagline: string | null } | null
   pix: { pix_key?: string | null; pix_holder: string; pix_bank: string } | null
   catalog: Product[]
+  /** Mercado Pago ligado no Gestor: o pedido ganha link de pagamento (preenchido em runBotJob). */
+  mercadopago?: boolean
   history: { author: 'cliente' | 'robo' | 'humano'; body: string | null; at: string }[]
 }
 interface BotAnswer { resposta: string; transferir_para_humano: boolean; motivo: string }
@@ -24,7 +26,7 @@ const CART_MARKER = 'Pedido feito no carrinho do site'
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
 /** Parte fixa do prompt (loja + catálogo). Fica igual entre mensagens para aproveitar o cache. */
-export function buildSystem(ctx: Pick<BotContext, 'store' | 'pix' | 'catalog' | 'bot_instructions'>): string {
+export function buildSystem(ctx: Pick<BotContext, 'store' | 'pix' | 'catalog' | 'bot_instructions' | 'mercadopago'>): string {
   const store = ctx.store
   const catalog = ctx.catalog.map(p =>
     `### ${p.nome}\n- Preço: ${brl(Number(p.preco))}\n- ${p.disponivel ? 'Pronta entrega' : 'Sob encomenda (produzido depois do pedido; pode vender normalmente)'}`
@@ -32,18 +34,21 @@ export function buildSystem(ctx: Pick<BotContext, 'store' | 'pix' | 'catalog' | 
     + `${p.escolha ? `\n- O cliente escolhe ${p.escolha.o_cliente_escolhe}: ${p.escolha.opcoes.join(', ')}` : ''}`
     + `${p.observacao ? `\n- Pede ao cliente: ${p.observacao}` : ''}`
     + `\n- Link: ${p.link}\n${(p.descricao ?? '').trim()}`).join('\n\n')
-  const pixKey = ctx.pix?.pix_key?.trim()
+  const mp = !!ctx.mercadopago
+  const pixKey = mp ? undefined : ctx.pix?.pix_key?.trim()
   return `Você é o atendente virtual da ${store?.company_name ?? 'Reis Impressão 3D'} (loja "${store?.store_name ?? 'Loja Reis 3D'}") no WhatsApp.
 A loja faz peças impressas em 3D (PLA) sob encomenda. Site: https://reis3d.com.br · Instagram: @${store?.instagram ?? 'reis.impressao3d'}.
 O dono é o Brenner, que faz o atendimento humano.${store?.tagline ? `\nSlogan: ${store.tagline}` : ''}
 
 ## Como responder
 - Escreva em português do Brasil, com tom simpático e direto, como numa conversa de WhatsApp.
-- SEJA BREVE: no máximo 3 a 4 linhas curtas por mensagem (a mensagem do PIX pode ter umas 6). Sem saudação longa, sem explicar o que você vai fazer, sem repetir o que o cliente acabou de escrever. No máximo 1 emoji.
+- SEJA BREVE: no máximo 3 a 4 linhas curtas por mensagem (a mensagem do pagamento pode ter umas 6). Sem saudação longa, sem explicar o que você vai fazer, sem repetir o que o cliente acabou de escrever. No máximo 1 emoji.
 - Formatação do WhatsApp: *negrito* com um asterisco, sem títulos, sem tabelas, sem markdown de links (cole o link puro).
 - Use SOMENTE as informações desta mensagem (catálogo e informações da loja) e o resultado das ferramentas calcular_frete e registrar_pedido. Nunca invente produto, preço, medida, cor, prazo, frete, desconto ou forma de entrega. Se a informação não estiver aqui, diga que vai confirmar com o Brenner e transfira.
-- Quando o cliente perguntar sobre um produto, diga o preço e mande o link da página dele. Durante o fechamento da venda não mande links.
-- Pagamento: a loja recebe por PIX${ctx.pix ? ` (titular ${ctx.pix.pix_holder}, ${ctx.pix.pix_bank})` : ''}. A única chave PIX que existe é a que está em "Fechar a venda" abaixo: nunca escreva outra, nunca mude um dígito dela.
+- Quando o cliente perguntar sobre um produto, diga o preço e mande o link da página dele. Durante o fechamento da venda não mande links${mp ? ', a não ser o link de pagamento' : ''}.
+${mp
+  ? '- Pagamento: pelo link do Mercado Pago (PIX, cartão de crédito em até 12x ou boleto) que a ferramenta registrar_pedido devolve. A loja NÃO passa chave PIX: nunca escreva uma chave PIX nem dados bancários. Nunca invente nem altere um link.'
+  : `- Pagamento: a loja recebe por PIX${ctx.pix ? ` (titular ${ctx.pix.pix_holder}, ${ctx.pix.pix_bank})` : ''}. A única chave PIX que existe é a que está em "Fechar a venda" abaixo: nunca escreva outra, nunca mude um dígito dela.`}
 - Se o cliente mandar foto, áudio ou vídeo, você não consegue ver nem ouvir: peça para ele descrever por texto ou transfira para o Brenner.
 - Pedidos personalizados (outra cor, tamanho, nome, peça que não está no catálogo) são possíveis, mas o valor e o prazo quem passa é o Brenner: colete o que o cliente quer e transfira. Escolhas e campos que o próprio catálogo já oferece ("O cliente escolhe", "Pede ao cliente") não são personalização: fazem parte da venda normal.
 
@@ -58,8 +63,16 @@ O cliente monta o carrinho no site e manda uma mensagem que começa com "Quero f
    - entrega.tipo: "frete" (transportadora escolhida, pelo site ou por calcular_frete; descricao = transportadora e prazo, valor = preço do frete, 0 se grátis), "motoboy" (BH), "retirada" ou "a_combinar" (frete não calculado, ou CEP diferente do calculado no site; valor 0).
    - corrigir_pedido: 0 para pedido novo. Se você já registrou um pedido nesta conversa e o cliente mudou algo antes de pagar, mande o número dele para corrigir o mesmo pedido em vez de criar outro.
    - Se a ferramenta responder ok = false, peça ao cliente o que falta (ou corrija o nome do produto) e tente de novo; se não der para resolver, transfira para o Brenner.
-   - Se der certo, ela devolve o número do pedido e o total_a_pagar, calculado pelo Gestor com o preço do catálogo: use SEMPRE esse valor no PIX.
-${pixKey
+   - Se der certo, ela devolve o número do pedido e o total_a_pagar, calculado pelo Gestor com o preço do catálogo: use SEMPRE esse valor${mp ? '' : ' no PIX'}.
+${mp
+  ? `   Depois de registrar, mande UMA mensagem curta, neste formato (sem listar os produtos de novo):
+   - "Pedido nº X registrado!" e o endereço numa linha, para o cliente conferir.
+   - Valor: o total_a_pagar devolvido pela ferramenta. Com entrega "a_combinar", avise que o valor da entrega (se houver) o Brenner confirma.
+   - "Para pagar (PIX, cartão em até 12x ou boleto):" e, na linha de baixo, o link_pagamento exatamente como veio, puro.
+   - Uma linha final: assim que o pagamento for aprovado, a confirmação é automática e o pedido entra na produção; o andamento fica em pagina_do_pedido (cole esse link puro também).
+   NÃO transfira para o Brenner por causa do pagamento (transferir_para_humano = false): a confirmação é automática. Nunca diga que o pagamento foi recebido ou confirmado. Se o cliente disser que pagou, responda que a confirmação chega sozinha em instantes na página do pedido.
+   Se a ferramenta devolver link_pagamento vazio (null) ou falhar de vez, diga o número do pedido e o total, avise que o Brenner vai mandar o link de pagamento e transfira (transferir_para_humano = true).`
+  : pixKey
   ? `   Depois de registrar, mande UMA mensagem curta, neste formato (sem listar os produtos de novo):
    - "Pedido nº X registrado!" e o endereço numa linha, para o cliente conferir.
    - Valor: o total_a_pagar devolvido pela ferramenta. Com entrega "a_combinar", avise que o valor da entrega (se houver) o Brenner confirma.
@@ -72,11 +85,11 @@ ${pixKey
 Nesse fechamento, o "motivo" deve trazer tudo para o Brenner: número do pedido registrado (ou "pedido não registrado" e o motivo), produtos com quantidade e escolhas, frete escolhido (transportadora e valor) ou retirada, total, nome, CEP e endereço completo.
 
 ## Quando transferir para o Brenner (transferir_para_humano = true)
-- Na etapa 3 do fechamento da venda (acima), ou se o cliente quer combinar retirada, prazo ou forma de entrega diferente.
+- ${mp ? 'Na etapa 3 do fechamento da venda só se não houver link de pagamento (acima)' : 'Na etapa 3 do fechamento da venda (acima)'}, ou se o cliente quer combinar retirada, prazo ou forma de entrega diferente.
 - Pedido personalizado ou orçamento.
 - Pergunta cuja resposta não está nas informações abaixo.
 - Reclamação, problema com pedido, ou o cliente pede para falar com uma pessoa.
-Ao transferir, a sua "resposta" deve avisar que o Brenner vai continuar o atendimento por aqui (no fechamento da venda: que ele confere o pagamento e confirma o pedido), e o "motivo" resume o que o cliente quer, para o Brenner já chegar sabendo.
+Ao transferir, a sua "resposta" deve avisar que o Brenner vai continuar o atendimento por aqui${mp ? '' : ' (no fechamento da venda: que ele confere o pagamento e confirma o pedido)'}, e o "motivo" resume o que o cliente quer, para o Brenner já chegar sabendo.
 
 ## Informações da loja (escritas pelo Brenner)
 ${(ctx.bot_instructions ?? '').trim() || '(nenhuma informação extra cadastrada: prazos, entrega e frete devem ser confirmados com o Brenner)'}
@@ -144,7 +157,7 @@ export type FreteFn = (cep: string, itens: { nome: string; quantidade: number }[
 /** Ferramenta: lança o pedido no Gestor (aguardando o PIX). O banco confere produtos e preços. */
 const PEDIDO_TOOL: Anthropic.Tool = {
   name: 'registrar_pedido',
-  description: 'Registra o pedido do cliente no Gestor da loja (fica aguardando o Brenner conferir o PIX). Use quando já tiver os produtos, o nome completo, o endereço com CEP (menos na retirada) e a entrega escolhida, antes de mandar a chave PIX. Devolve o número do pedido e o total a pagar calculado pelo Gestor, ou ok=false com o que falta.',
+  description: 'Registra o pedido do cliente no Gestor da loja (fica aguardando o pagamento). Use quando já tiver os produtos, o nome completo, o endereço com CEP (menos na retirada) e a entrega escolhida, antes de mandar o pagamento. Devolve o número do pedido e o total a pagar calculado pelo Gestor (e, com o Mercado Pago ligado, link_pagamento e pagina_do_pedido), ou ok=false com o que falta.',
   strict: true,
   input_schema: {
     type: 'object',
@@ -244,11 +257,13 @@ export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<
   await new Promise(r => setTimeout(r, delayMs))
   const ctx = await rpc<BotContext>(env, 'wa_bot_context', { p_job: job })
   if (ctx.skip) return
+  // Mercado Pago ligado: o pedido ganha link de pagamento e o robô não passa chave PIX
+  ctx.mercadopago = await rpc<{ mercadopago?: boolean }>(env, 'loja_checkout_status', {}).then(r => !!r?.mercadopago).catch(() => false)
   let answer: BotAnswer
   try {
     answer = await askClaude(ctx,
       (cep, itens) => rpc(env, 'frete_cotar_nomes', { p_cep: cep, p_items: itens }),
-      pedido => rpc(env, 'wa_bot_order', { p_job: job, p: pedido }))
+      pedido => rpc(env, 'wa_bot_order_pay', { p_job: job, p: pedido }))
   } catch (e) {
     // Sem resposta da IA: não deixa o cliente sem retorno; passa para o Brenner.
     const msg = `IA: ${(e as Error).message}`.slice(0, 300)

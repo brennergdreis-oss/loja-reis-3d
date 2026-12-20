@@ -87,7 +87,7 @@ do $$ declare r jsonb; v_ord uuid; v_tok uuid; b jsonb; begin
   v_tok := (r->>'token')::uuid;
   select body into b from public._mp_calls where url like '%/checkout/preferences';
   perform pg_temp.ok(jsonb_array_length(b->'items') = 3 and b->'items'->2->>'id' = 'frete' and (b->'items'->2->>'unit_price')::numeric = 23.40
-    and b->'items'->0->>'title' = 'Caneca site (Clube: Cruzeiro · Nome na caneca: Ana)' and b#>>'{payer,email}' = 'maria@exemplo.com'
+    and b->'items'->0->'quantity' = '2'::jsonb and b->'items'->0->>'title' = 'Caneca site (Clube: Cruzeiro · Nome na caneca: Ana)' and b#>>'{payer,email}' = 'maria@exemplo.com'
     and b->>'notification_url' = 'https://reis3d.com.br/api/pagamento/mercadopago'
     and b#>>'{back_urls,success}' = 'https://reis3d.com.br/pedido/' || v_tok, 'link com itens, frete, e-mail, aviso e volta para a página do pedido');
 
