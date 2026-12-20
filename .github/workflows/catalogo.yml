@@ -1,0 +1,39 @@
+# Catálogo em PDF (https://reis3d.com.br/catalogo.pdf) gerado sozinho todo fim de dia
+# com os produtos, preços e status atuais da loja. O robô do WhatsApp envia esse PDF.
+# O arquivo fica no branch "catalogo" (só o PDF); a função functions/catalogo.pdf.ts serve ele.
+name: Catálogo em PDF
+
+on:
+  schedule:
+    - cron: '30 2 * * *' # 23:30 em Brasília
+  workflow_dispatch: {}   # botão "Run workflow" para atualizar na hora
+  push:                   # e na hora em que o gerador muda no main (gera o primeiro catálogo)
+    branches: [main]
+    paths: ['scripts/catalogo/**', '.github/workflows/catalogo.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: catalogo
+  cancel-in-progress: true
+
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow==11.* reportlab==4.*
+      - run: mkdir -p saida && python scripts/catalogo/gerar_catalogo.py saida/catalogo.pdf
+      - name: Publicar no branch catalogo
+        run: |
+          cd saida
+          git init -q -b catalogo
+          git config user.name "catalogo-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add catalogo.pdf
+          git commit -q -m "Catálogo de $(TZ=America/Sao_Paulo date +%d/%m/%Y)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" catalogo

@@ -39,3 +39,17 @@ export async function waGraph(token: string, path: string, method: 'GET' | 'POST
   if (!r.ok || data.error) throw new HttpError(502, `Meta: ${data.error?.error_user_msg ?? data.error?.message ?? r.status}`)
   return data
 }
+
+/** Envia um documento (ex.: o catálogo em PDF) por link público. Devolve o id da mensagem (wamid). */
+export async function sendDocument(token: string, phoneNumberId: string, to: string, link: string, filename: string, caption: string): Promise<string> {
+  const r = await fetch(`${GRAPH_FB}/${phoneNumberId}/messages`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'document', document: { link, filename, caption: caption.slice(0, 1024) } }),
+  })
+  const data = await r.json() as { messages?: { id: string }[]; error?: { message?: string; error_data?: { details?: string } } }
+  if (!r.ok || data.error || !data.messages?.[0]) {
+    throw new HttpError(502, `WhatsApp: ${data.error?.error_data?.details ?? data.error?.message ?? r.status}`)
+  }
+  return data.messages[0].id
+}

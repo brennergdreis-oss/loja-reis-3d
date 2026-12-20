@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
-import { rpc, sendText } from './whatsapp'
+import { rpc, sendDocument, sendText } from './whatsapp'
 import type { Env } from './supa'
 
 interface Product {
@@ -18,7 +18,19 @@ interface BotContext {
   mercadopago?: boolean
   history: { author: 'cliente' | 'robo' | 'humano'; body: string | null; at: string }[]
 }
-interface BotAnswer { resposta: string; transferir_para_humano: boolean; motivo: string }
+interface BotAnswer { resposta: string; transferir_para_humano: boolean; motivo: string; enviar_catalogo?: boolean }
+
+/** Catálogo em PDF gerado todo fim de dia (functions/catalogo.pdf.ts). */
+export const CATALOG_URL = 'https://reis3d.com.br/catalogo.pdf'
+/** Marca gravada no histórico quando o robô manda o catálogo (o robô lê o histórico e sabe que já enviou). */
+export const CATALOG_NOTE = '[Catálogo em PDF enviado]'
+
+/** Primeira mensagem da conversa e o cliente não chegou com um pedido do site: manda o catálogo. */
+export function isFirstContact(history: BotContext['history']): boolean {
+  if (history.some(h => h.author !== 'cliente')) return false
+  const text = history.map(h => h.body ?? '').join('\n')
+  return !text.includes(CART_MARKER) && !/pedido n[ºo°]/i.test(text)
+}
 
 /** Igual a CART_MARKER em src/lib/cart.tsx (texto da mensagem do carrinho). */
 const CART_MARKER = 'Pedido feito no carrinho do site'
@@ -45,7 +57,9 @@ O dono é o Brenner, que faz o atendimento humano.${store?.tagline ? `\nSlogan: 
 - SEJA BREVE: no máximo 3 a 4 linhas curtas por mensagem (a mensagem do pagamento pode ter umas 6). Sem saudação longa, sem explicar o que você vai fazer, sem repetir o que o cliente acabou de escrever. No máximo 1 emoji.
 - Formatação do WhatsApp: *negrito* com um asterisco, sem títulos, sem tabelas, sem markdown de links (cole o link puro).
 - Use SOMENTE as informações desta mensagem (catálogo e informações da loja) e o resultado das ferramentas calcular_frete e registrar_pedido. Nunca invente produto, preço, medida, cor, prazo, frete, desconto ou forma de entrega. Se a informação não estiver aqui, diga que vai confirmar com o Brenner e transfira.
-- Quando o cliente perguntar sobre um produto, diga o preço e mande o link da página dele. Durante o fechamento da venda não mande links${mp ? ', a não ser o link de pagamento' : ''}.
+- Quando o cliente perguntar sobre um produto, diga o preço e mande o link da página dele.
+- Catálogo: a loja TEM catálogo em PDF, atualizado todo dia (produtos, preços e se é pronta entrega ou sob encomenda). Ele é enviado automaticamente na primeira mensagem da conversa. Se o cliente pedir o catálogo, a lista de produtos ou "o que vocês têm", marque enviar_catalogo = true (o PDF vai junto com a sua resposta). Nunca diga que não tem catálogo ou PDF.
+- Para comprar, o caminho principal é o site: o cliente toca em "Comprar no site" no catálogo (ou abre o link do produto ou https://reis3d.com.br), coloca no carrinho, calcula o frete e paga ali mesmo (PIX, cartão ou boleto), com confirmação automática. Sempre que o cliente mostrar interesse em comprar, mande o link do produto (ou do site) e explique isso em uma linha. Se ele preferir fechar aqui pelo WhatsApp, conduza a venda como em "Fechar a venda". Durante o fechamento da venda não mande links${mp ? ', a não ser o link de pagamento' : ''}.
 ${mp
   ? '- Pagamento: pelo link do Mercado Pago (PIX, cartão de crédito em até 12x ou boleto) que a ferramenta registrar_pedido devolve. A loja NÃO passa chave PIX: nunca escreva uma chave PIX nem dados bancários. Nunca invente nem altere um link.'
   : `- Pagamento: a loja recebe por PIX${ctx.pix ? ` (titular ${ctx.pix.pix_holder}, ${ctx.pix.pix_bank})` : ''}. A única chave PIX que existe é a que está em "Fechar a venda" abaixo: nunca escreva outra, nunca mude um dígito dela.`}
@@ -120,8 +134,9 @@ const ANSWER_SCHEMA = {
     resposta: { type: 'string', description: 'Mensagem a enviar ao cliente no WhatsApp' },
     transferir_para_humano: { type: 'boolean' },
     motivo: { type: 'string', description: 'Resumo para o Brenner quando transferir; vazio caso contrário' },
+    enviar_catalogo: { type: 'boolean', description: 'true para mandar o catálogo em PDF junto com a resposta (cliente pediu o catálogo ou a lista de produtos)' },
   },
-  required: ['resposta', 'transferir_para_humano', 'motivo'],
+  required: ['resposta', 'transferir_para_humano', 'motivo', 'enviar_catalogo'],
   additionalProperties: false,
 }
 
@@ -198,7 +213,7 @@ const PEDIDO_TOOL: Anthropic.Tool = {
 
 export type PedidoFn = (pedido: Record<string, unknown>) => Promise<unknown>
 
-export async function askClaude(ctx: BotContext, frete?: FreteFn, pedido?: PedidoFn): Promise<BotAnswer> {
+export async function askClaude(ctx: BotContext, frete?: FreteFn, pedido?: PedidoFn, catalogoJunto = false): Promise<BotAnswer> {
   const messages = buildMessages(ctx.history)
   if (!messages.length) return { resposta: '', transferir_para_humano: false, motivo: '' }
   const client = new Anthropic({ apiKey: ctx.anthropic_api_key, maxRetries: 1, timeout: 20_000 })
@@ -213,7 +228,8 @@ export async function askClaude(ctx: BotContext, frete?: FreteFn, pedido?: Pedid
       ...(tools.length ? { tools, ...(round >= 4 ? { tool_choice: { type: 'none' as const } } : {}) } : {}),
       system: [
         { type: 'text', text: buildSystem(ctx), cache_control: { type: 'ephemeral' } },
-        { type: 'text', text: `Agora: ${now} (horário de Brasília). Nome do cliente no WhatsApp: ${ctx.profile_name || 'não informado'}.` },
+        { type: 'text', text: `Agora: ${now} (horário de Brasília). Nome do cliente no WhatsApp: ${ctx.profile_name || 'não informado'}.`
+          + (catalogoJunto ? `\nPrimeira mensagem deste cliente: o catálogo em PDF vai AUTOMATICAMENTE logo antes da sua resposta. Cumprimente em poucas palavras, diga que mandou o catálogo e que ele pode comprar direto pelo site (https://reis3d.com.br) tocando em "Comprar no site", e responda o que ele perguntou. Mantenha curto.` : '') },
       ],
       output_config: { effort: 'low', format: { type: 'json_schema', schema: ANSWER_SCHEMA } },
       messages,
@@ -251,6 +267,20 @@ export async function askClaude(ctx: BotContext, frete?: FreteFn, pedido?: Pedid
   }
 }
 
+/** Manda o catálogo do dia em PDF. Falha não impede a resposta em texto. */
+async function sendCatalog(ctx: BotContext): Promise<boolean> {
+  // ?v=dia evita que o WhatsApp reaproveite o PDF de outro dia
+  const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }).replaceAll('-', '')
+  try {
+    await sendDocument(ctx.access_token, ctx.phone_number_id, ctx.wa_id, `${CATALOG_URL}?v=${day}`, 'Catalogo Reis 3D.pdf',
+      'Catálogo Reis 3D com os preços de hoje. Toque em "Comprar no site" no produto para fazer o pedido.')
+    return true
+  } catch (e) {
+    console.error('catálogo', e)
+    return false
+  }
+}
+
 /** Responde uma mensagem do cliente (roda depois que o webhook já devolveu 200 para a Meta). */
 export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<void> {
   // Espera um pouco: se o cliente mandar várias mensagens seguidas, só a última é respondida.
@@ -259,27 +289,32 @@ export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<
   if (ctx.skip) return
   // Mercado Pago ligado: o pedido ganha link de pagamento e o robô não passa chave PIX
   ctx.mercadopago = await rpc<{ mercadopago?: boolean }>(env, 'loja_checkout_status', {}).then(r => !!r?.mercadopago).catch(() => false)
+  // Cliente chegando: o catálogo do dia vai antes da resposta (e a IA só diz que mandou se o envio deu certo)
+  let catalogSent = isFirstContact(ctx.history) && await sendCatalog(ctx)
   let answer: BotAnswer
   try {
     answer = await askClaude(ctx,
       (cep, itens) => rpc(env, 'frete_cotar_nomes', { p_cep: cep, p_items: itens }),
-      pedido => rpc(env, 'wa_bot_order_pay', { p_job: job, p: pedido }))
+      pedido => rpc(env, 'wa_bot_order_pay', { p_job: job, p: pedido }),
+      catalogSent)
   } catch (e) {
     // Sem resposta da IA: não deixa o cliente sem retorno; passa para o Brenner.
     const msg = `IA: ${(e as Error).message}`.slice(0, 300)
     let wamid: string | null = null
     try { wamid = await sendText(ctx.access_token, ctx.phone_number_id, ctx.wa_id, ctx.handoff_message) } catch { /* registra abaixo */ }
-    await rpc(env, 'wa_bot_reply', { p_job: job, p_text: wamid ? ctx.handoff_message : '', p_wa_message_id: wamid, p_handoff: true, p_reason: 'robô sem resposta da IA', p_error: msg })
+    const sent = wamid ? ctx.handoff_message : ''
+    await rpc(env, 'wa_bot_reply', { p_job: job, p_text: catalogSent ? `${CATALOG_NOTE}\n${sent}` : sent, p_wa_message_id: wamid, p_handoff: true, p_reason: 'robô sem resposta da IA', p_error: msg })
     return
   }
   const text = answer.resposta.trim() || (answer.transferir_para_humano ? ctx.handoff_message : '')
   let wamid: string | null = null
   let error: string | null = null
+  if (text && answer.enviar_catalogo && !catalogSent) catalogSent = await sendCatalog(ctx)
   if (text) {
     try { wamid = await sendText(ctx.access_token, ctx.phone_number_id, ctx.wa_id, text) } catch (e) { error = (e as Error).message }
   }
   await rpc(env, 'wa_bot_reply', {
-    p_job: job, p_text: text, p_wa_message_id: wamid,
+    p_job: job, p_text: catalogSent ? `${CATALOG_NOTE}\n${text}` : text, p_wa_message_id: wamid,
     p_handoff: answer.transferir_para_humano, p_reason: answer.motivo || null, p_error: error,
   })
 }
