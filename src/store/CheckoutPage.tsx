@@ -9,9 +9,9 @@ import { ShipOptions } from './ShipOptions'
 
 interface Status { enabled: boolean; mercadopago: boolean; pix: boolean; frete: boolean }
 type Pay = 'mercadopago' | 'pix'
-const FIELDS = ['nome', 'whatsapp', 'email', 'rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf'] as const
+const FIELDS = ['nome', 'whatsapp', 'rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf'] as const
 type Form = Record<typeof FIELDS[number], string>
-const EMPTY: Form = { nome: '', whatsapp: '', email: '', rua: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '' }
+const EMPTY: Form = { nome: '', whatsapp: '', rua: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '' }
 
 const fmtPhone = (v: string) => {
   const d = v.replace(/\D/g, '').slice(0, 11)
@@ -115,7 +115,6 @@ export default function CheckoutPage() {
             <div className="form-grid">
               <label>Nome completo<input required autoComplete="name" value={f.nome} onChange={set('nome')} /></label>
               <label>WhatsApp com DDD<input required inputMode="tel" autoComplete="tel-national" placeholder="(31) 99999-9999" value={f.whatsapp} onChange={set('whatsapp')} /></label>
-              <label>E-mail (para o comprovante)<input type="email" autoComplete="email" value={f.email} onChange={set('email')} /></label>
             </div>
           </fieldset>
 
