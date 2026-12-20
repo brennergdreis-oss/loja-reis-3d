@@ -40,7 +40,7 @@ export default function StoreLayout() {
           <nav className="store-nav" aria-label="Menu da loja">
             <NavLink to="/" end>Produtos</NavLink>
             <Link to="/#como-funciona">Como funciona</Link>
-            <NavLink to="/minhas-encomendas">Minhas encomendas</NavLink>
+            <NavLink to="/acompanhar">Acompanhar pedido</NavLink>
             <NavLink to="/ajuda/duvidas">Dúvidas</NavLink>
           </nav>
           <div className="header-actions">
@@ -73,7 +73,7 @@ export default function StoreLayout() {
             <h4>Loja</h4>
             <Link to="/">Todos os produtos</Link>
             <Link to="/carrinho">Meu carrinho</Link>
-            <Link to="/minhas-encomendas">Minhas encomendas</Link>
+            <Link to="/acompanhar">Acompanhar pedido</Link>
             <a href={waLink(s.whatsapp, 'Olá! Quero fazer uma peça personalizada.')} target="_blank" rel="noopener">Peça personalizada</a>
           </nav>
           <nav className="footer-col" aria-label="Ajuda">

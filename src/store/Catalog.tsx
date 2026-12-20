@@ -11,7 +11,7 @@ const STEPS = [
   { t: 'Escolha sua peça', d: 'Navegue pelo catálogo, escolha o modelo, a opção e a quantidade.' },
   { t: 'Pague com segurança', d: 'PIX ou cartão pelo Mercado Pago, direto aqui no site.' },
   { t: 'Imprimimos para você', d: 'Sua peça ganha forma na impressora 3D, camada por camada, com acabamento conferido.' },
-  { t: 'Chega até você', d: 'Enviamos para todo o Brasil. Acompanhe tudo em Minhas encomendas.' },
+  { t: 'Chega até você', d: 'Enviamos para todo o Brasil. Acompanhe tudo em Acompanhar pedido.' },
 ]
 
 export default function Catalog() {

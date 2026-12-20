@@ -261,3 +261,25 @@
   .perk-ic { width: 36px; height: 36px; font-size: 1.1rem; }
 }
 .store .cart-summary a:not(.btn), .store .checkout-grid a:not(.btn), .store .order-page a:not(.btn) { color: var(--p-700); font-weight: 600; text-decoration: underline; }
+
+/* Acompanhar pedido: linha do tempo e código de rastreio */
+.my-orders-title { font-size: 1.25rem; color: var(--p-900); margin: 22px 0 10px; }
+.track-result { scroll-margin-top: 110px; }
+.track-result h2 { font-size: 1.3rem; color: var(--p-900); margin: 0 0 2px; }
+.track-result .checkout-items { margin: 12px 0; }
+.track { display: grid; gap: 14px; margin: 14px 0 4px; }
+.track-steps { list-style: none; margin: 0; padding: 0; display: grid; }
+.track-step { position: relative; display: grid; grid-template-columns: 30px 1fr; gap: 12px; padding-bottom: 16px; }
+.track-step:last-child { padding-bottom: 0; }
+.track-step:not(:last-child)::before { content: ""; position: absolute; left: 14px; top: 28px; bottom: 0; width: 2px; background: var(--border); }
+.track-step.done:not(:last-child)::before { background: var(--p-500); }
+.track-dot { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: .85rem;
+  border: 2px solid var(--border); background: #fff; color: #fff; }
+.track-step.done .track-dot { background: var(--p-500); border-color: var(--p-500); }
+.track-step.now .track-dot { border-color: var(--o-500); background: var(--o-100); box-shadow: 0 0 0 4px rgba(240,127,34,.18); }
+.track-step strong { color: var(--p-900); line-height: 28px; }
+.track-step.next strong { color: var(--muted); font-weight: 500; }
+.track-step p { margin: 2px 0 0; color: var(--text); }
+.track-code { border: 1px dashed #d9c6f5; background: var(--p-50); border-radius: 14px; padding: 12px 14px; display: grid; gap: 4px; justify-items: start; }
+.track-code-n { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.2rem; letter-spacing: .06em; color: var(--p-900); }
+.track-code .row-actions { margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap; }

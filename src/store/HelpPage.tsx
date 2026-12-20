@@ -27,7 +27,7 @@ const TOPICS: Record<string, Topic> = {
         <details><summary>Entregam para a minha cidade?</summary>
           <p>Enviamos para todo o Brasil. Digite o seu CEP no carrinho para ver as opções, os valores e os prazos. Veja mais em <Link to="/ajuda/entregas">Entregas e prazos</Link>.</p></details>
         <details><summary>Como acompanho o meu pedido?</summary>
-          <p>Depois de finalizar, você vai para a página do pedido, que mostra o pagamento e o andamento. Ela fica salva em <Link to="/minhas-encomendas">Minhas encomendas</Link> neste aparelho, e também avisamos pelo WhatsApp.</p></details>
+          <p>Depois de finalizar, você vai para a página do pedido, que mostra o pagamento e o andamento. Ela fica salva neste aparelho, e você também acompanha de qualquer lugar em <Link to="/acompanhar">Acompanhar pedido</Link>, com o número do pedido e o telefone. Também avisamos pelo WhatsApp.</p></details>
         <details><summary>Posso trocar ou devolver?</summary>
           <p>Sim. Veja como em <Link to="/ajuda/trocas">Trocas e devoluções</Link>.</p></details>
       </div>
@@ -44,7 +44,7 @@ const TOPICS: Record<string, Topic> = {
       <h2>Retirada</h2>
       <p>Quando a opção de retirada aparece no carrinho, ela não tem custo. Combinamos o dia e o local com você pelo WhatsApp.</p>
       <h2>Acompanhamento</h2>
-      <p>A página do pedido mostra cada etapa: pedido recebido, em produção, pronto, saiu para entrega e entregue. Ela fica em <Link to="/minhas-encomendas">Minhas encomendas</Link>.</p>
+      <p>Em <Link to="/acompanhar">Acompanhar pedido</Link> você informa o número do pedido e o telefone usado na compra e vê cada etapa: pedido recebido, em produção, pronto, saiu para entrega e entregue. Quando o pedido é enviado, o código de rastreio aparece lá também.</p>
       <h2>Endereço e recebimento</h2>
       <p>Confira o endereço com atenção ao finalizar a compra. Se precisar corrigir algo, fale com a gente pelo <a href={wa} target="_blank" rel="noopener">WhatsApp {formatPhone(s.whatsapp)}</a> o quanto antes, de preferência antes do envio.</p>
     </>),

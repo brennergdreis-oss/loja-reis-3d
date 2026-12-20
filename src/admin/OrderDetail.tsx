@@ -12,6 +12,7 @@ import { OrderFilaments } from './OrderFilaments'
 import { OrderParts } from './OrderParts'
 import { OrderNotices } from './OrderNotices'
 import { OrderProfit } from './OrderProfit'
+import { OrderTracking } from './OrderTracking'
 
 interface SiteOrder { token: string; pay_method: 'mercadopago' | 'pix'; mp_status: string | null; mp_link: string | null }
 const MP_STATUS: Record<string, string> = { pending: 'pendente', in_process: 'em análise', rejected: 'recusado', cancelled: 'cancelado', approved: 'aprovado', refunded: 'devolvido', charged_back: 'contestado' }
@@ -191,6 +192,9 @@ export default function OrderDetail() {
           </select></div>
         {o.notes && <div className="kv"><span>Observações</span>{o.notes}</div>}
       </div>
+
+      <OrderTracking orderId={o.id} number={o.number} customerName={o.customer_name} phone={phone}
+        deliveryStatus={o.delivery_status} reloadKey={o.updated_at} onChanged={load} />
 
       <h2 className="section-title">Itens</h2>
       <div className="table-wrap"><table className="table">

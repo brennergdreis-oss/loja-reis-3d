@@ -61,6 +61,7 @@ export default function App() {
               <Route path="finalizar" element={<CheckoutPage />} />
               <Route path="pedido/:token" element={<OrderPage />} />
               <Route path="minhas-encomendas" element={<MyOrdersPage />} />
+              <Route path="acompanhar" element={<MyOrdersPage />} />
               <Route path="ajuda" element={<Navigate to="/ajuda/duvidas" replace />} />
               <Route path="ajuda/:topic" element={<HelpPage />} />
             </Route>

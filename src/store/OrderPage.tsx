@@ -6,6 +6,7 @@ import { formatPhone, money, waLink } from '../lib/format'
 import { pixPayload } from '../lib/pix'
 import { useStoreSettings } from '../lib/useStoreSettings'
 import { rememberOrder } from '../lib/myOrders'
+import { OrderTimeline, type Andamento } from './OrderTimeline'
 
 interface Pedido {
   ok: boolean; error?: string
@@ -16,12 +17,6 @@ interface Pedido {
   pix: { key: string; holder: string; bank: string; city: string } | null
 }
 
-const STEP: Record<string, string> = {
-  aguardando: 'Pedido recebido', aguardando_pagamento: 'Pedido recebido', pago: 'Pedido recebido',
-  em_producao: 'Em produção', concluido: 'Pronto',
-}
-const DELIVERY: Record<string, string> = { a_caminho: 'Saiu para entrega', entregue: 'Entregue' }
-
 /** Página do pedido feito no site: pagamento (Mercado Pago ou PIX) e andamento. */
 export default function OrderPage() {
   const { token } = useParams()
@@ -29,6 +24,7 @@ export default function OrderPage() {
   const [p, setP] = useState<Pedido | null>(null)
   const [qr, setQr] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [track, setTrack] = useState<Andamento | null>(null)
 
   useEffect(() => {
     let stop = false
@@ -36,8 +32,12 @@ export default function OrderPage() {
     let paid = false
     async function load() {
       clearTimeout(timer)
-      const { data, error } = await supabase.rpc('loja_pedido', { p_token: token })
+      const [{ data, error }, t] = await Promise.all([
+        supabase.rpc('loja_pedido', { p_token: token }),
+        supabase.rpc('loja_pedido_andamento', { p_token: token }),
+      ])
       if (stop) return
+      setTrack(!t.error && (t.data as Andamento)?.ok ? t.data as Andamento : null)
       const r = (error ? { ok: false, error: 'Não consegui abrir o pedido agora. Atualize a página.' } : data) as Pedido
       setP(r)
       if (r.ok && token) rememberOrder({ token, pedido: r.pedido, criado: r.criado, total: Number(r.total) })
@@ -91,7 +91,6 @@ export default function OrderPage() {
         <div className="panel order-ok">
           <h2>✅ Pagamento confirmado</h2>
           <p>Obrigado pela compra! Já vamos preparar o seu pedido e avisamos pelo WhatsApp a cada etapa.</p>
-          <p className="small"><strong>Andamento:</strong> {DELIVERY[p.entrega_status] ?? STEP[p.status] ?? 'Pedido recebido'}</p>
         </div>
       ) : p.pagamento === 'mercadopago' ? (
         <div className="panel highlight">
@@ -121,6 +120,13 @@ export default function OrderPage() {
         </div>
       )}
 
+      {paid && track && (
+        <div className="panel">
+          <h3>Andamento</h3>
+          <OrderTimeline a={track} />
+        </div>
+      )}
+
       <div className="panel">
         <h3>Itens</h3>
         <ul className="checkout-items">
@@ -139,7 +145,7 @@ export default function OrderPage() {
         <p className="small">Chame a gente no WhatsApp <strong>{formatPhone(s.whatsapp)}</strong>. É só clicar abaixo que a mensagem já vai com o número do seu pedido.</p>
         <a className="btn btn-whats" href={help} target="_blank" rel="noopener">Chamar no WhatsApp {formatPhone(s.whatsapp)}</a>
       </div>
-      <p className="muted small">Este pedido fica salvo em <Link to="/minhas-encomendas">Minhas encomendas</Link> neste aparelho. Guarde também o link desta página para abrir em outro lugar.</p>
+      <p className="muted small">Este pedido fica salvo neste aparelho. Em outro lugar, acompanhe em <Link to={`/acompanhar?n=${p.pedido}`}>Acompanhar pedido</Link> com o número {p.pedido} e o seu telefone.</p>
       <Link to="/" className="btn btn-outline">Continuar comprando</Link>
     </section>
   )
