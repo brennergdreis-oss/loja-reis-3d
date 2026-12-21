@@ -86,7 +86,7 @@ export default function OrderDetail() {
   async function removeOrder() {
     if (payments.length) return toast('Exclua os pagamentos deste pedido antes de excluí-lo.', 'error')
     if (!confirm(`Excluir o pedido nº ${o!.number}? Esta ação não pode ser desfeita.`)) return
-    const { error } = await supabase.rpc('excluir_pedido', { p_order: o!.id })
+    const { error } = await supabase.from('orders').delete().eq('id', o!.id)
     if (error) return toast(friendlyError(error), 'error')
     toast('Pedido excluído.'); nav('/gestor/pedidos')
   }
