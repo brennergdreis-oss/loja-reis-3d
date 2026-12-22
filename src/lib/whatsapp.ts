@@ -15,6 +15,8 @@ export interface WaConversation {
 export interface WaMessage {
   id: string; conversation_id: string; direction: 'in' | 'out'; author: 'cliente' | 'robo' | 'humano'
   type: string; body: string | null; status: string | null; error: string | null; created_at: string; media_path?: string | null
+  /** ID do arquivo na Meta (mensagens recebidas); some de lá em poucos dias. */
+  media_id?: string | null
 }
 
 export const STAGES: { key: WaStage; label: string; cls: string }[] = [
@@ -43,7 +45,7 @@ export function formatWa(wa: string) {
 /** Janela de 24h do WhatsApp: só dá para responder de graça (e sem modelo aprovado) dentro dela. */
 export const windowOpen = (c: WaConversation) => !!c.last_customer_at && Date.now() - new Date(c.last_customer_at).getTime() < 24 * 3600_000
 
-export async function waCall<T = Record<string, unknown>>(path: 'send' | 'connect' | 'notify' | 'templates' | 'profile', body: unknown = {}): Promise<T> {
+export async function waCall<T = Record<string, unknown>>(path: 'send' | 'connect' | 'notify' | 'templates' | 'profile' | 'media', body: unknown = {}): Promise<T> {
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
   if (!token) throw new Error('Faça login novamente.')
@@ -57,7 +59,7 @@ export async function waCall<T = Record<string, unknown>>(path: 'send' | 'connec
   return out as T
 }
 
-// Fotos da conversa: bucket privado, só o administrador lê (por link temporário)
+// Fotos e áudios da conversa: bucket privado, só o administrador lê (por link temporário)
 const CHAT_BUCKET = 'atendimento'
 export const CAPTION_MAX = 1024
 
@@ -73,8 +75,8 @@ export async function sendPhoto(conversationId: string, file: File, caption: str
   catch (e) { await supabase.storage.from(CHAT_BUCKET).remove([path]); throw e }
 }
 
-/** Links temporários (24h) para mostrar as fotos na conversa. */
-export async function photoLinks(paths: string[]): Promise<Record<string, string>> {
+/** Links temporários (24h) para mostrar as fotos e tocar os áudios na conversa. */
+export async function mediaLinks(paths: string[]): Promise<Record<string, string>> {
   const { data } = await supabase.storage.from(CHAT_BUCKET).createSignedUrls(paths, 24 * 3600)
   return Object.fromEntries((data ?? []).filter(x => x.path && x.signedUrl).map(x => [x.path as string, x.signedUrl as string]))
 }

@@ -74,3 +74,14 @@ export async function sendImage(token: string, phoneNumberId: string, to: string
   }
   return data.messages[0].id
 }
+
+/** Baixa um arquivo que o cliente mandou, pelo ID recebido no webhook. */
+export async function downloadMedia(token: string, mediaId: string, maxBytes: number): Promise<{ file: ArrayBuffer; mime: string }> {
+  const info = await waGraph(token, encodeURIComponent(mediaId)) as { url?: string; mime_type?: string; file_size?: number }
+  if (!info.url) throw new HttpError(502, 'A Meta não devolveu o arquivo.')
+  if (Number(info.file_size ?? 0) > maxBytes) throw new HttpError(400, 'Arquivo grande demais.')
+  // o servidor de arquivos da Meta recusa pedidos sem User-Agent
+  const r = await fetch(info.url, { headers: { Authorization: `Bearer ${token}`, 'User-Agent': 'Mozilla/5.0' } })
+  if (!r.ok) throw new HttpError(502, `Meta (baixar arquivo): ${r.status}`)
+  return { file: await r.arrayBuffer(), mime: (info.mime_type ?? r.headers.get('Content-Type') ?? '').split(';')[0].trim() }
+}

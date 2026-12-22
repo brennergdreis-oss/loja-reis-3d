@@ -27,7 +27,15 @@ export function adminClient(env: Env, request: Request) {
     if (!r.ok) throw new HttpError(r.status === 401 ? 401 : 400, 'Não consegui ler a foto enviada. Tente de novo.')
     return r.blob()
   }
-  return { base, req, download }
+  /** Guarda um arquivo no Storage com o login do administrador. Se já existir nesse caminho, mantém o que está lá. */
+  async function upload(bucket: string, path: string, file: ArrayBuffer, type: string) {
+    const r = await fetch(`${base}/storage/v1/object/${bucket}/${path}`, { method: 'POST', headers: { apikey: key, Authorization: auth, 'Content-Type': type }, body: file })
+    if (r.ok) return
+    const text = await r.text()
+    if (r.status === 409 || /"409"|Duplicate/.test(text)) return
+    throw new HttpError(r.status === 401 ? 401 : 500, `Não consegui guardar o arquivo: ${text.slice(0, 200)}`)
+  }
+  return { base, req, download, upload }
 }
 
 export class HttpError extends Error { constructor(public status: number, msg: string) { super(msg) } }

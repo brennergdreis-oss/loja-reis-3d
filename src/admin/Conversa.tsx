@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase, friendlyError } from '../lib/supabase'
-import { CAPTION_MAX, CONV_SELECT, SOURCES, STAGES, convName, formatWa, photoLinks, sendPhoto, waCall, windowOpen, type WaConversation, type WaMessage, type WaSource, type WaStage } from '../lib/whatsapp'
+import { CAPTION_MAX, CONV_SELECT, SOURCES, STAGES, convName, formatWa, mediaLinks, sendPhoto, waCall, windowOpen, type WaConversation, type WaMessage, type WaSource, type WaStage } from '../lib/whatsapp'
 import { STATUS, fmtDateTime } from '../lib/labels'
 import { money } from '../lib/format'
 import type { OrderStatus } from '../lib/types'
@@ -19,7 +19,9 @@ export default function Conversa() {
   const [msgs, setMsgs] = useState<WaMessage[]>([])
   const [text, setText] = useState('')
   const [photos, setPhotos] = useState<Photo[]>([])           // escolhidas, ainda não enviadas
-  const [links, setLinks] = useState<Record<string, string>>({}) // fotos já enviadas: caminho -> link temporário
+  const [links, setLinks] = useState<Record<string, string>>({}) // fotos e áudios guardados: caminho -> link temporário
+  const [audioErrors, setAudioErrors] = useState<Record<string, string>>({}) // áudio que não deu para baixar: mensagem -> motivo
+  const audioAsked = useRef(new Set<string>())
   const fileRef = useRef<HTMLInputElement>(null)
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
@@ -62,8 +64,31 @@ export default function Conversa() {
 
   useEffect(() => {
     const missingLinks = msgs.flatMap(m => m.media_path && !links[m.media_path] ? [m.media_path] : [])
-    if (missingLinks.length) photoLinks(missingLinks).then(l => { if (Object.keys(l).length) setLinks(old => ({ ...old, ...l })) })
+    if (missingLinks.length) mediaLinks(missingLinks).then(l => { if (Object.keys(l).length) setLinks(old => ({ ...old, ...l })) })
   }, [msgs])
+
+  // Áudio novo do cliente: traz da Meta e guarda. Uma tentativa por áudio; depois, só pelo botão.
+  async function fetchAudio(messageId: string) {
+    audioAsked.current.add(messageId)
+    setAudioErrors(old => ({ ...old, [messageId]: '' }))
+    try {
+      const { media_path } = await waCall<{ media_path: string }>('media', { message_id: messageId })
+      setMsgs(list => list.map(m => m.id === messageId ? { ...m, media_path } : m))
+    } catch (err) { setAudioErrors(old => ({ ...old, [messageId]: (err as Error).message })) }
+  }
+  useEffect(() => {
+    for (const m of msgs) if (m.type === 'audio' && m.media_id && !m.media_path && !audioAsked.current.has(m.id)) fetchAudio(m.id)
+  }, [msgs])
+
+  function audioBubble(m: WaMessage) {
+    const src = m.media_path && links[m.media_path]
+    if (src) return <audio className="bubble-audio" controls preload="metadata" src={src} aria-label="Áudio do cliente" />
+    if (audioErrors[m.id]) return <>
+      <div className="bubble-text">[áudio]</div>
+      <div className="bubble-error">Não consegui carregar o áudio. {audioErrors[m.id]} <button type="button" className="link" onClick={() => fetchAudio(m.id)}>Tentar de novo</button></div>
+    </>
+    return <div className="bubble-text">{m.media_id || m.media_path ? '🎤 Carregando áudio...' : m.body}</div>
+  }
 
   function addPhotos(files: File[]) {
     const imgs = files.filter(f => f.type.startsWith('image/'))
@@ -154,8 +179,10 @@ export default function Conversa() {
             {msgs.map(m => (
               <div key={m.id} className={`bubble ${m.direction === 'in' ? 'in' : m.author === 'robo' ? 'bot' : 'out'}`}>
                 {m.direction === 'out' && <div className="bubble-author">{m.author === 'robo' ? 'Robô' : 'Você'}</div>}
-                {m.media_path && links[m.media_path] && <a href={links[m.media_path]} target="_blank" rel="noopener"><img className="bubble-photo" src={links[m.media_path]} alt="Foto enviada" onLoad={() => endRef.current?.scrollIntoView({ block: 'end' })} /></a>}
-                <div className="bubble-text">{m.media_path && links[m.media_path] ? m.body?.replace(/^\[foto\]\s*/, '') : m.body}</div>
+                {m.type === 'audio' ? audioBubble(m) : <>
+                  {m.media_path && links[m.media_path] && <a href={links[m.media_path]} target="_blank" rel="noopener"><img className="bubble-photo" src={links[m.media_path]} alt="Foto enviada" onLoad={() => endRef.current?.scrollIntoView({ block: 'end' })} /></a>}
+                  <div className="bubble-text">{m.media_path && links[m.media_path] ? m.body?.replace(/^\[foto\]\s*/, '') : m.body}</div>
+                </>}
                 <div className="bubble-meta">{fmtDateTime(m.created_at)}{m.direction === 'out' && m.status ? ` · ${STATUS_ICON[m.status] ?? m.status}` : ''}</div>
                 {m.error && <div className="bubble-error">{m.error}</div>}
               </div>
