@@ -53,3 +53,24 @@ export async function sendDocument(token: string, phoneNumberId: string, to: str
   }
   return data.messages[0].id
 }
+
+/** Envia uma foto: sobe o arquivo para a Meta e manda pelo id (a foto não precisa de link público). */
+export async function sendImage(token: string, phoneNumberId: string, to: string, photo: Blob, caption: string): Promise<string> {
+  const form = new FormData()
+  form.append('messaging_product', 'whatsapp')
+  form.append('type', 'image/jpeg')
+  form.append('file', new Blob([photo], { type: 'image/jpeg' }), 'foto.jpg')
+  const up = await fetch(`${GRAPH_FB}/${phoneNumberId}/media`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form })
+  const media = await up.json() as { id?: string; error?: { message?: string } }
+  if (!up.ok || !media.id) throw new HttpError(502, `WhatsApp (envio da foto): ${media.error?.message ?? up.status}`)
+  const r = await fetch(`${GRAPH_FB}/${phoneNumberId}/messages`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'image', image: { id: media.id, ...(caption ? { caption } : {}) } }),
+  })
+  const data = await r.json() as { messages?: { id: string }[]; error?: { message?: string; error_data?: { details?: string } } }
+  if (!r.ok || data.error || !data.messages?.[0]) {
+    throw new HttpError(502, `WhatsApp: ${data.error?.error_data?.details ?? data.error?.message ?? r.status}`)
+  }
+  return data.messages[0].id
+}

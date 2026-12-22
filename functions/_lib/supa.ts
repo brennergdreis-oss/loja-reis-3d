@@ -21,7 +21,13 @@ export function adminClient(env: Env, request: Request) {
     if (!r.ok) throw new HttpError(r.status === 401 ? 401 : 500, `Banco: ${text.slice(0, 200)}`)
     return text ? JSON.parse(text) : null
   }
-  return { base, req }
+  /** Baixa um arquivo do Storage com o login do administrador (vale para bucket privado). */
+  async function download(bucket: string, path: string): Promise<Blob> {
+    const r = await fetch(`${base}/storage/v1/object/authenticated/${bucket}/${path}`, { headers: { apikey: key, Authorization: auth } })
+    if (!r.ok) throw new HttpError(r.status === 401 ? 401 : 400, 'Não consegui ler a foto enviada. Tente de novo.')
+    return r.blob()
+  }
+  return { base, req, download }
 }
 
 export class HttpError extends Error { constructor(public status: number, msg: string) { super(msg) } }

@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase, friendlyError } from '../lib/supabase'
-import { CONV_SELECT, SOURCES, STAGES, convName, formatWa, waCall, windowOpen, type WaConversation, type WaMessage, type WaSource, type WaStage } from '../lib/whatsapp'
+import { CAPTION_MAX, CONV_SELECT, SOURCES, STAGES, convName, formatWa, photoLinks, sendPhoto, waCall, windowOpen, type WaConversation, type WaMessage, type WaSource, type WaStage } from '../lib/whatsapp'
 import { STATUS, fmtDateTime } from '../lib/labels'
 import { money } from '../lib/format'
 import type { OrderStatus } from '../lib/types'
@@ -9,12 +9,18 @@ import { useToast } from '../components/Toast'
 
 const STATUS_ICON: Record<string, string> = { enviada: '✓', entregue: '✓✓', lida: '✓✓ lida', falhou: '⚠ falhou' }
 
+const MAX_PHOTOS = 10
+interface Photo { file: File; url: string }
+
 export default function Conversa() {
   const { id } = useParams()
   const toast = useToast()
   const [c, setC] = useState<WaConversation | null>(null)
   const [msgs, setMsgs] = useState<WaMessage[]>([])
   const [text, setText] = useState('')
+  const [photos, setPhotos] = useState<Photo[]>([])           // escolhidas, ainda não enviadas
+  const [links, setLinks] = useState<Record<string, string>>({}) // fotos já enviadas: caminho -> link temporário
+  const fileRef = useRef<HTMLInputElement>(null)
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [missing, setMissing] = useState(false)
@@ -54,6 +60,27 @@ export default function Conversa() {
     if (msgs.length !== lastCount.current) { lastCount.current = msgs.length; endRef.current?.scrollIntoView({ block: 'end' }) }
   }, [msgs])
 
+  useEffect(() => {
+    const missingLinks = msgs.flatMap(m => m.media_path && !links[m.media_path] ? [m.media_path] : [])
+    if (missingLinks.length) photoLinks(missingLinks).then(l => { if (Object.keys(l).length) setLinks(old => ({ ...old, ...l })) })
+  }, [msgs])
+
+  function addPhotos(files: File[]) {
+    const imgs = files.filter(f => f.type.startsWith('image/'))
+    if (imgs.length < files.length) toast('Só dá para enviar fotos por aqui.', 'error')
+    const fit = imgs.slice(0, MAX_PHOTOS - photos.length)
+    if (fit.length < imgs.length) toast(`Envie até ${MAX_PHOTOS} fotos por vez.`, 'error')
+    if (fit.length) setPhotos([...photos, ...fit.map(file => ({ file, url: URL.createObjectURL(file) }))])
+  }
+  function removePhoto(p: Photo) {
+    URL.revokeObjectURL(p.url)
+    setPhotos(list => list.filter(x => x !== p))
+  }
+  function onPaste(e: ClipboardEvent) {
+    const files = [...e.clipboardData.files]
+    if (files.length && !busy) { e.preventDefault(); addPhotos(files) }
+  }
+
   async function patch(values: Partial<WaConversation>, okMsg?: string) {
     if (!c) return
     const { error } = await supabase.from('wa_conversations').update(values).eq('id', c.id)
@@ -72,10 +99,22 @@ export default function Conversa() {
 
   async function send(e: FormEvent) {
     e.preventDefault()
-    if (!c || !text.trim()) return
+    let msg = text.trim()
+    if (!c || busy || (!msg && !photos.length)) return
     setBusy(true)
-    try { await waCall('send', { conversation_id: c.id, text: text.trim() }); setText(''); await load() }
-    catch (err) { toast((err as Error).message, 'error') }
+    try {
+      // o texto vai como legenda da primeira foto; se for longo demais para legenda, vai antes, sozinho
+      if (msg && (!photos.length || msg.length > CAPTION_MAX)) {
+        await waCall('send', { conversation_id: c.id, text: msg }); msg = ''; setText('')
+      }
+      // cada foto enviada sai da fila: se uma falhar, só as que faltam continuam aqui
+      for (const p of photos) {
+        await sendPhoto(c.id, p.file, msg)
+        if (msg) { msg = ''; setText('') }
+        removePhoto(p)
+      }
+    } catch (err) { toast((err as Error).message, 'error') }
+    await load()
     setBusy(false)
   }
 
@@ -115,7 +154,8 @@ export default function Conversa() {
             {msgs.map(m => (
               <div key={m.id} className={`bubble ${m.direction === 'in' ? 'in' : m.author === 'robo' ? 'bot' : 'out'}`}>
                 {m.direction === 'out' && <div className="bubble-author">{m.author === 'robo' ? 'Robô' : 'Você'}</div>}
-                <div className="bubble-text">{m.body}</div>
+                {m.media_path && links[m.media_path] && <a href={links[m.media_path]} target="_blank" rel="noopener"><img className="bubble-photo" src={links[m.media_path]} alt="Foto enviada" onLoad={() => endRef.current?.scrollIntoView({ block: 'end' })} /></a>}
+                <div className="bubble-text">{m.media_path && links[m.media_path] ? m.body?.replace(/^\[foto\]\s*/, '') : m.body}</div>
                 <div className="bubble-meta">{fmtDateTime(m.created_at)}{m.direction === 'out' && m.status ? ` · ${STATUS_ICON[m.status] ?? m.status}` : ''}</div>
                 {m.error && <div className="bubble-error">{m.error}</div>}
               </div>
@@ -124,9 +164,18 @@ export default function Conversa() {
           </div>
           {open ? (
             <form className="chat-compose" onSubmit={send}>
-              <textarea rows={2} placeholder="Escreva sua resposta..." value={text} onChange={e => setText(e.target.value)}
+              {photos.length > 0 && <div className="chat-photos">
+                {photos.map(p => (
+                  <div key={p.url}><img src={p.url} alt={p.file.name} />
+                    <button type="button" disabled={busy} onClick={() => removePhoto(p)} aria-label={`Tirar ${p.file.name}`}>×</button></div>
+                ))}
+              </div>}
+              <input ref={fileRef} type="file" accept="image/*" multiple hidden aria-label="Escolher fotos"
+                onChange={e => { addPhotos([...(e.target.files ?? [])]); e.target.value = '' }} />
+              <button type="button" className="btn btn-outline" disabled={busy} onClick={() => fileRef.current?.click()} title="Escolher fotos (ou cole com Ctrl+V na mensagem)">📷 Foto</button>
+              <textarea rows={2} placeholder={photos.length ? 'Legenda (opcional)...' : 'Escreva sua resposta...'} value={text} readOnly={busy} onChange={e => setText(e.target.value)} onPaste={onPaste}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(e) } }} />
-              <button className="btn btn-primary" disabled={busy || !text.trim()}>{busy ? 'Enviando...' : 'Enviar'}</button>
+              <button className="btn btn-primary" disabled={busy || (!text.trim() && !photos.length)}>{busy ? 'Enviando...' : 'Enviar'}</button>
             </form>
           ) : (
             <div className="alert error" style={{ margin: 12 }}>Passaram mais de 24h desde a última mensagem do cliente. Pela regra do WhatsApp, você só pode responder por aqui quando ele mandar mensagem de novo. Use "Abrir no WhatsApp" se precisar falar com ele.</div>

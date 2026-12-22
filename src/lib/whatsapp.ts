@@ -1,4 +1,5 @@
-import { supabase } from './supabase'
+import { compressImage } from './images'
+import { friendlyError, supabase } from './supabase'
 
 export type WaStage = 'novo' | 'em_atendimento' | 'orcamento' | 'aguardando_pagamento' | 'concluido' | 'perdido'
 export type WaSource = 'anuncio' | 'instagram' | 'facebook' | 'site' | 'indicacao' | 'direto' | 'outro'
@@ -13,7 +14,7 @@ export interface WaConversation {
 }
 export interface WaMessage {
   id: string; conversation_id: string; direction: 'in' | 'out'; author: 'cliente' | 'robo' | 'humano'
-  type: string; body: string | null; status: string | null; error: string | null; created_at: string
+  type: string; body: string | null; status: string | null; error: string | null; created_at: string; media_path?: string | null
 }
 
 export const STAGES: { key: WaStage; label: string; cls: string }[] = [
@@ -54,6 +55,28 @@ export async function waCall<T = Record<string, unknown>>(path: 'send' | 'connec
   if (!r.ok && !out.steps) throw new Error(out.error || 'Erro na integração com o WhatsApp.')
   if (!out.ok && !out.steps) throw new Error(out.error || 'Erro na integração com o WhatsApp.')
   return out as T
+}
+
+// Fotos da conversa: bucket privado, só o administrador lê (por link temporário)
+const CHAT_BUCKET = 'atendimento'
+export const CAPTION_MAX = 1024
+
+/** Envia uma foto ao cliente pela conversa. O texto vai como legenda. */
+export async function sendPhoto(conversationId: string, file: File, caption: string) {
+  let blob: Blob
+  try { blob = await compressImage(file) }
+  catch { throw new Error(`Não consegui abrir "${file.name}". Use uma foto JPG, PNG ou WebP.`) }
+  const path = `${conversationId}/${crypto.randomUUID()}.jpg`
+  const up = await supabase.storage.from(CHAT_BUCKET).upload(path, blob, { contentType: 'image/jpeg' })
+  if (up.error) throw new Error(friendlyError(up.error))
+  try { await waCall('send', { conversation_id: conversationId, text: caption, media_path: path }) }
+  catch (e) { await supabase.storage.from(CHAT_BUCKET).remove([path]); throw e }
+}
+
+/** Links temporários (24h) para mostrar as fotos na conversa. */
+export async function photoLinks(paths: string[]): Promise<Record<string, string>> {
+  const { data } = await supabase.storage.from(CHAT_BUCKET).createSignedUrls(paths, 24 * 3600)
+  return Object.fromEntries((data ?? []).filter(x => x.path && x.signedUrl).map(x => [x.path as string, x.signedUrl as string]))
 }
 
 export const CONV_SELECT = 'id,wa_id,profile_name,customer_id,stage,source,source_detail,mode,needs_human,unread,last_message_at,last_customer_at,last_preview,notes,created_at,customers(name)'

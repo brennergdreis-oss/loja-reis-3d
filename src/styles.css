@@ -248,8 +248,13 @@ code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; word-break: br
 .bubble-text { white-space: pre-wrap; word-break: break-word; }
 .bubble-meta { font-size: .7rem; color: var(--muted); text-align: right; }
 .bubble-error { font-size: .75rem; color: var(--red); }
-.chat-compose { display: flex; gap: 8px; padding: 10px; background: var(--surface); align-items: end; }
-.chat-compose textarea { resize: none; }
+.bubble-photo { display: block; max-width: 100%; max-height: 260px; border-radius: 8px; margin: 2px 0 4px; }
+.chat-compose { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; background: var(--surface); align-items: end; }
+.chat-compose textarea { resize: none; flex: 1; width: auto; min-width: 0; }
+.chat-photos { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+.chat-photos > div { position: relative; }
+.chat-photos img { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
+.chat-photos button { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 999px; background: #0f172a; color: #fff; font-size: 1rem; line-height: 1; cursor: pointer; }
 
 /* Filamentos */
 .panel.warn { border-color: #fcd34d; background: var(--yellow-bg); }
