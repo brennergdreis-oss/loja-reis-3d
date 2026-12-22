@@ -85,7 +85,13 @@ export function useCart(): CartApi {
 export const CART_MARKER = 'Pedido feito no carrinho do site'
 
 /** Opção de entrega cotada no carrinho (Melhor Envio) ou retirada. */
-export interface ShipOption { id: string; name: string; company: string; price: number; days: number | null; free?: boolean }
+export interface ShipOption {
+  id: string; name: string; company: string; price: number; days: number | null; free?: boolean
+  /** Motoboy em BH abaixo do mínimo do grátis: o valor é combinado pelo WhatsApp (não entra no total). */
+  a_combinar?: boolean
+}
+/** Preço da entrega para mostrar: "A combinar", "Grátis" ou o valor. */
+export const shipPriceLabel = (o: ShipOption) => o.a_combinar ? 'A combinar' : o.price > 0 ? money(o.price) : 'Grátis'
 export interface ChosenShipping extends ShipOption { cep: string }
 
 export const fmtCep = (cep: string) => cep.replace(/^(\d{5})(\d{3})$/, '$1-$2')
@@ -124,7 +130,7 @@ export function cartMessage(items: CartItem[], total: number, site: string, ship
   if (ship) {
     tail += ship.id === 'retirada'
       ? `\nEntrega: ${ship.name}`
-      : `\nFrete: ${shipLabel(ship)}, ${ship.price > 0 ? money(ship.price) : 'grátis'}${ship.days != null ? ` (até ${shipDays(ship.days)}, já com a produção)` : ''} para o CEP ${fmtCep(ship.cep)}`
+      : `\nFrete: ${shipLabel(ship)}, ${shipPriceLabel(ship).toLowerCase()}${ship.days != null ? ` (até ${shipDays(ship.days)}, já com a produção)` : ''} para o CEP ${fmtCep(ship.cep)}`
     tail += `\n*Total com entrega: ${money(Math.round((total + ship.price) * 100) / 100)}*`
   }
   return `Olá! Quero finalizar meu pedido:\n\n${lines.join('\n')}\n\n${tail}\n\n${CART_MARKER} ${site}`

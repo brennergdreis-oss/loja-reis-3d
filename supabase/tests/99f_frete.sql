@@ -52,7 +52,9 @@ do $$ declare r jsonb; c jsonb; opts jsonb; begin
   r := public.frete_cotar('30140-000', '[{"product_id":"aaaaaaaa-0000-0000-0000-000000000001","qty":1},
     {"product_id":"aaaaaaaa-0000-0000-0000-000000000001","qty":2},{"product_id":"aaaaaaaa-0000-0000-0000-000000000002","qty":1}]');
   if not (r->>'ok')::boolean then raise exception 'FALHOU - cotação: %', r; end if;
-  opts := r->'options';
+  -- BH abaixo de R$ 150: motoboy a combinar vem primeiro (0030); o resto continua igual
+  if r->'options'->0->>'id' <> 'motoboy_a_combinar' then raise exception 'FALHOU - motoboy a combinar em BH: %', r; end if;
+  opts := (r->'options') - 0;
   if jsonb_array_length(opts) <> 4 then raise exception 'FALHOU - opções: %', opts; end if;
   if opts->0->>'company' <> 'Loggi' or (opts->0->>'price')::numeric <> 14.22 or (opts->0->>'days')::int <> 7 then raise exception 'FALHOU - mais barata primeiro com taxa e prazo: %', opts->0; end if;
   if opts->1->>'name' <> 'PAC' or opts->2->>'name' <> 'SEDEX' then raise exception 'FALHOU - ordem por preço: %', opts; end if;
@@ -92,8 +94,11 @@ update public.products set published = true where id = 'aaaaaaaa-0000-0000-0000-
 update public._frete_resp set status = 401, content = '{"message":"Unauthenticated."}';
 set role anon;
 do $$ declare r jsonb; begin
-  r := public.frete_cotar('30140000', '[{"product_id":"aaaaaaaa-0000-0000-0000-000000000002","qty":1}]');
+  r := public.frete_cotar('01310100', '[{"product_id":"aaaaaaaa-0000-0000-0000-000000000002","qty":1}]');
   if (r->>'ok')::boolean then raise exception 'FALHOU - 401 virou ok'; end if;
+  -- em BH, mesmo sem transportadora, ainda dá motoboy a combinar e retirada
+  r := public.frete_cotar('30140000', '[{"product_id":"aaaaaaaa-0000-0000-0000-000000000002","qty":1}]');
+  if not (r->>'ok')::boolean or r->'options'->0->>'id' <> 'motoboy_a_combinar' or r->'options'->1->>'id' <> 'retirada' then raise exception 'FALHOU - BH sem transportadora: %', r; end if;
 end $$;
 reset role;
 do $$ begin
@@ -120,7 +125,8 @@ do $$ declare r jsonb; begin
   if public.cep_uf('30140000') <> 'MG' or public.cep_uf('01310100') <> 'SP' or public.cep_uf('40000000') <> 'BA' or public.cep_uf('x') is not null then raise exception 'FALHOU - UF pelo CEP'; end if;
   -- 3 canecas = 149,70: BH ainda paga
   r := public.frete_cotar('30140000', '[{"product_id":"aaaaaaaa-0000-0000-0000-000000000002","qty":3}]');
-  if (r->'options')::text like '%motoboy%' or (r->'options'->0->>'price')::numeric = 0 then raise exception 'FALHOU - grátis abaixo de 150: %', r; end if;
+  if r->'options'->0->>'id' <> 'motoboy_a_combinar' or (r->'options'->0->>'faltam_para_gratis')::numeric <> 0.30
+     or (r->'options')::text like '%"id": "motoboy"%' or (r->'options'->1->>'price')::numeric = 0 then raise exception 'FALHOU - grátis abaixo de 150: %', r; end if;
   -- 4 canecas = 199,60: BH ganha motoboy grátis primeiro; transportadora ainda paga
   r := public.frete_cotar('30140000', '[{"product_id":"aaaaaaaa-0000-0000-0000-000000000002","qty":4}]');
   if r->'options'->0->>'id' <> 'motoboy' or (r->'options'->0->>'price')::numeric <> 0 or (r->'options'->0->>'days')::int <> 3 then raise exception 'FALHOU - motoboy grátis em BH: %', r; end if;

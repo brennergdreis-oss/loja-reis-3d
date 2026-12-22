@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { money } from '../lib/format'
 import { useStoreSettings } from '../lib/useStoreSettings'
-import { useCart } from '../lib/cart'
+import { shipPriceLabel, useCart } from '../lib/cart'
 import { useShipping } from '../lib/useShipping'
 import { ShipOptions } from './ShipOptions'
 
@@ -186,7 +186,7 @@ export default function CheckoutPage() {
             ))}
           </ul>
           <div className="cart-total-row"><span>Produtos</span><strong>{money(cart.total)}</strong></div>
-          {st.frete && <div className="cart-total-row"><span>Entrega</span><strong>{ship ? (shipPrice > 0 ? money(shipPrice) : 'Grátis') : 'calcule o frete'}</strong></div>}
+          {st.frete && <div className="cart-total-row"><span>Entrega</span><strong>{ship ? shipPriceLabel(ship) : 'calcule o frete'}</strong></div>}
           <div className="cart-total-row"><span>Total</span><strong className="price big">{money(grand)}</strong></div>
           {error && <p className="alert error small">{error}</p>}
           <button className="btn btn-primary btn-lg cart-finish" disabled={busy || (st.frete && !ship)}>
