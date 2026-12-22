@@ -58,6 +58,27 @@ export function findCategory(products: CarouselProduct[], text: string): string 
   return categories(products).find(c => norm(c.name) === t || norm(c.name.slice(0, ROW_MAX)) === t)?.name ?? null
 }
 
+const STOP = new Set(['para', 'com', 'dos', 'das', 'uma', 'personalizado', 'personalizada', 'decorativo', 'promocao'])
+/** Palavras de um texto, sem acento e sem plural simples ("Canecas" -> "caneca"). */
+const words = (s: string) => new Set(norm(s).split(/[^a-z0-9]+/).map(w => w.length > 3 ? w.replace(/s$/, '') : w).filter(w => w.length > 2 && !STOP.has(w)))
+
+/**
+ * Produto (ou só a categoria) de que um anúncio fala. Só conta o produto cuja primeira palavra do nome
+ * ("Caneca", "Presépio", "Kit"...) aparece no anúncio; entre eles, ganha o que tem mais palavras em comum.
+ * Empate dentro da mesma categoria devolve a categoria. null = o anúncio não deixa claro.
+ */
+export function findAdTarget(products: CarouselProduct[], adText: string): { category: string; product: CarouselProduct | null } | null {
+  const ad = words(adText)
+  const cat = (p: CarouselProduct) => p.category?.name ?? 'Outros'
+  const scored = products
+    .filter(p => ad.has([...words(p.name)][0]))
+    .map(p => ({ p, score: [...words(`${p.name} ${cat(p)}`)].filter(w => ad.has(w)).length }))
+  const top = Math.max(0, ...scored.map(s => s.score))
+  const best = scored.filter(s => s.score === top).map(s => s.p)
+  const names = [...new Set(best.length ? best.map(cat) : categories(products).map(c => c.name).filter(n => ad.has([...words(n)][0])))]
+  return names.length === 1 ? { category: names[0], product: best.length === 1 ? best[0] : null } : null
+}
+
 /** Páginas de até 10 produtos de uma categoria, de tamanhos parecidos (ex.: 16 = 8 + 8). */
 export function categoryPages(products: CarouselProduct[], category: string): CarouselProduct[][] {
   const items = products.filter(p => (p.category?.name ?? 'Outros') === category)

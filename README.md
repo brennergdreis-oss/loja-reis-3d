@@ -21,6 +21,7 @@ Menu **Atendimento** no Gestor: Kanban de clientes por etapa, origem de cada cli
 
 - Webhook da Meta: `/api/whatsapp/webhook` (Pages Function). A assinatura `X-Hub-Signature-256` é conferida **no banco** (`wa_ingest`), com o *app secret* salvo em `whatsapp_settings`; o Cloudflare não guarda segredos.
 - Robô: `functions/_lib/bot.ts` chama a API do Claude (modelo configurável, padrão Claude Haiku 5.5) com o catálogo e as informações da loja, e passa para humano quando o cliente quer fechar, pede algo personalizado ou pergunta algo fora das informações cadastradas.
+- Cliente que vem de anúncio de clique para WhatsApp: a Meta manda o título e o texto do anúncio na mensagem (`referral`), o banco guarda em `wa_messages.referral` e o robô mostra o produto do anúncio (fotos das opções ou cartões da categoria) no lugar do menu geral. A ligação é pelas palavras do anúncio e do nome do produto (`findAdTarget`), sem cadastro. Links `wa.me` não trazem esses dados. Migração `0031_anuncio_no_robo.sql`, teste `supabase/tests/99n_anuncio_no_robo.sql`.
 - Respostas manuais: `/api/whatsapp/send` (só admin, dentro da janela de 24h do WhatsApp).
 - Configuração e ligação na Meta (registro do número, inscrição do app e webhook): `/gestor/atendimento/configurar` → `/api/whatsapp/connect`.
 

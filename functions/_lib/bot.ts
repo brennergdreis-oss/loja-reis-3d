@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { rpc, sendDocument, sendText } from './whatsapp'
 import {
   MENU_PDF, MORE_RE, OTHER_CATEGORIES, carouselPayload, categories, categoryPages, findCategory,
-  findOption, findProduct, loadCarouselProducts, menuPayload, moreButtonsPayload, moreOptionsPayload, optionPages,
+  findAdTarget, findOption, findProduct, loadCarouselProducts, menuPayload, moreButtonsPayload, moreOptionsPayload, optionPages,
   optionPhotoPayload, optionsCarouselPayload, optionsWithPhoto, sendPayload, singlePayload, type CarouselProduct,
 } from './carrossel'
 import type { Env } from './supa'
@@ -23,6 +23,8 @@ interface BotContext {
   com_fotos_opcoes?: string[]
   /** Mercado Pago ligado no Gestor: o pedido ganha link de pagamento (preenchido em runBotJob). */
   mercadopago?: boolean
+  /** Último anúncio (clique para WhatsApp) deste atendimento; novo = a loja ainda não respondeu depois do clique. */
+  anuncio?: { titulo: string | null; texto: string | null; novo: boolean } | null
   history: { author: 'cliente' | 'robo' | 'humano'; body: string | null; at: string }[]
 }
 interface BotAnswer {
@@ -45,10 +47,13 @@ const OPTIONS_PREFIX = 'opções de '
 
 /** Primeira mensagem da conversa e o cliente não chegou com um pedido do site: manda o catálogo. */
 export function isFirstContact(history: BotContext['history']): boolean {
-  if (history.some(h => h.author !== 'cliente')) return false
+  return !history.some(h => h.author !== 'cliente') && !alreadyChose(history)
+}
+
+function alreadyChose(history: BotContext['history']): boolean {
   const text = history.map(h => h.body ?? '').join('\n')
   // carrinho do site, dúvida de pedido ou produto escolhido no catálogo em PDF: já sabe o que quer
-  return !text.includes(CART_MARKER) && !/pedido n[ºo°]/i.test(text) && !/quero o produto:/i.test(text)
+  return text.includes(CART_MARKER) || /pedido n[ºo°]/i.test(text) || /quero o produto:/i.test(text)
 }
 
 /** Igual a CART_MARKER em src/lib/cart.tsx (texto da mensagem do carrinho). */
@@ -248,7 +253,15 @@ const PEDIDO_TOOL: Anthropic.Tool = {
 
 export type PedidoFn = (pedido: Record<string, unknown>) => Promise<unknown>
 
-export async function askClaude(ctx: BotContext, frete?: FreteFn, pedido?: PedidoFn, catalogoJunto: false | 'pdf' | 'menu' = false): Promise<BotAnswer> {
+/** O que o robô sabe do anúncio. doAnuncio = produto/categoria cujas fotos o sistema manda depois da resposta. */
+export function adPrompt(ad: BotContext['anuncio'], doAnuncio: string | null): string {
+  const text = [ad?.titulo, ad?.texto].filter(Boolean).join(' | ').replace(/\s+/g, ' ').slice(0, 600)
+  if (!text) return ''
+  return `\nO cliente chegou clicando neste anúncio da loja: "${text}". Quando ele disser "esse", "o do anúncio", "quanto custa?" ou pedir informações sem dizer de quê, é do produto do anúncio que ele fala. Preço e opções valem os do catálogo. Se ele quiser uma opção que não está no catálogo mas o anúncio oferece (ex.: outro time), não diga que não fazemos: anote o que ele quer e transfira para o Brenner.`
+    + (doAnuncio ? `\nEsta é a primeira resposta depois do clique: logo DEPOIS dela vão AUTOMATICAMENTE as fotos de "${doAnuncio}". Cumprimente em poucas palavras, já fale desse produto (o que é e o preço), diga para tocar na opção que gostar aqui embaixo e responda o que ele perguntou. Não ofereça o catálogo todo. Deixe mostrar_produtos e mostrar_opcoes = "" (só preencha se ele pediu outro produto). Se ele já disse qual opção quer, preencha foto_da_escolha e siga a venda. Mantenha curto.` : '')
+}
+
+export async function askClaude(ctx: BotContext, frete?: FreteFn, pedido?: PedidoFn, catalogoJunto: false | 'pdf' | 'menu' = false, doAnuncio: string | null = null): Promise<BotAnswer> {
   const messages = buildMessages(ctx.history)
   if (!messages.length) return { resposta: '', transferir_para_humano: false, motivo: '' }
   const client = new Anthropic({ apiKey: ctx.anthropic_api_key, maxRetries: 1, timeout: 20_000 })
@@ -265,6 +278,7 @@ export async function askClaude(ctx: BotContext, frete?: FreteFn, pedido?: Pedid
         { type: 'text', text: buildSystem(ctx), cache_control: { type: 'ephemeral' } },
         { type: 'text', text: `Agora: ${now} (horário de Brasília). Nome do cliente no WhatsApp: ${ctx.profile_name || 'não informado'}.`
           + (ctx.com_fotos_opcoes?.length ? `\nProdutos com foto de cada opção: ${ctx.com_fotos_opcoes.join('; ')}.` : '')
+          + adPrompt(ctx.anuncio, doAnuncio)
           + (catalogoJunto ? `\nPrimeira mensagem deste cliente: ${catalogoJunto === 'pdf' ? 'o catálogo em PDF foi enviado AUTOMATICAMENTE logo antes da sua resposta; diga que mandou o catálogo aí em cima' : 'depois da sua resposta vai AUTOMATICAMENTE o menu de categorias (ou, se você preencher mostrar_produtos com uma categoria, os cartões dela); diga que vai mandar os produtos aqui embaixo'}. Cumprimente em poucas palavras, diga que é só tocar no produto que gostar que você fecha o pedido aqui mesmo, e responda o que ele perguntou. Mantenha curto.` : '') },
       ],
       output_config: { effort: 'low', format: { type: 'json_schema', schema: ANSWER_SCHEMA } },
@@ -431,6 +445,9 @@ export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<
   }
   // Cliente chegando: depois da resposta vai o menu de categorias (ou os cartões da categoria que ele pediu)
   const firstContact = isFirstContact(ctx.history)
+  // Acabou de clicar num anúncio: em vez do menu geral, vão as fotos do produto do anúncio
+  const target = ctx.anuncio?.novo && !alreadyChose(ctx.history)
+    ? findAdTarget(await vitrine.list().catch(() => []), `${ctx.anuncio.titulo ?? ''} ${ctx.anuncio.texto ?? ''}`) : null
   let pixCode: string | null = null
   let answer: BotAnswer
   try {
@@ -445,7 +462,7 @@ export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<
         }
         return r
       },
-      firstContact ? 'menu' : false)
+      firstContact && !target ? 'menu' : false, target ? target.product?.name ?? target.category : null)
   } catch (e) {
     // Sem resposta da IA: não deixa o cliente sem retorno; passa para o Brenner.
     const msg = `IA: ${(e as Error).message}`.slice(0, 300)
@@ -460,8 +477,9 @@ export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<
   let error: string | null = null
   if (text && answer.enviar_catalogo && !catalogSent) catalogSent = await sendCatalog(ctx)
   // Foto do modelo escolhido vai antes do texto ("é esse aqui?")
+  let choiceSent = false
   if (text && answer.foto_da_escolha?.produto && answer.foto_da_escolha.opcao) {
-    await vitrine.optionPhoto(answer.foto_da_escolha.produto, answer.foto_da_escolha.opcao)
+    choiceSent = await vitrine.optionPhoto(answer.foto_da_escolha.produto, answer.foto_da_escolha.opcao)
   }
   if (text) {
     try { wamid = await sendText(ctx.access_token, ctx.phone_number_id, ctx.wa_id, text) } catch (e) { error = (e as Error).message }
@@ -474,12 +492,20 @@ export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<
     } catch (e) { console.error('pix', e) }
   }
   // Fotos das opções vão depois do texto ("escolha aqui embaixo")
-  if (text && !error && (answer.mostrar_opcoes ?? '').trim()) await vitrine.options(answer.mostrar_opcoes!.trim())
+  let shownAd = false
+  if (text && !error && (answer.mostrar_opcoes ?? '').trim()) shownAd = await vitrine.options(answer.mostrar_opcoes!.trim())
   // Menu ou cartões vão depois do texto ("olha aqui embaixo"); sem menu, o PDF
   const pedido = (answer.mostrar_produtos ?? '').trim()
-  if (!error && !answer.transferir_para_humano && (text || firstContact)) {
+  // Veio do anúncio: fotos das opções do produto (ex.: cada clube da caneca) ou os cartões da categoria.
+  // Não manda se ele já escolheu a opção, se a IA já mostrou outra coisa ou se o Brenner vai assumir.
+  shownAd ||= choiceSent
+  if (target && !shownAd && !error && !answer.transferir_para_humano && (!pedido || pedido.toLowerCase() === 'todos')) {
+    shownAd = (!!target.product && await vitrine.options(target.product.name)) || await vitrine.category(target.category)
+  }
+  const menuNow = firstContact && !(target && shownAd)
+  if (!error && !answer.transferir_para_humano && (text || menuNow)) {
     const cat = pedido && pedido.toLowerCase() !== 'todos' ? findCategory(await vitrine.list().catch(() => []), pedido) : null
-    const shown = cat ? await vitrine.category(cat) : (firstContact || pedido) ? await vitrine.menu() : true
+    const shown = cat ? await vitrine.category(cat) : (menuNow || pedido) ? await vitrine.menu() : true
     if (!shown && !catalogSent) catalogSent = await sendCatalog(ctx)
   }
   await rpc(env, 'wa_bot_reply', {
