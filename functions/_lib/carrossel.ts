@@ -1,5 +1,6 @@
-// Produtos em carrossel no WhatsApp (mensagem interativa "carousel" da Cloud API):
-// cartões com foto, nome, preço e botão "Comprar no site" que o cliente passa para o lado.
+// Vitrine no WhatsApp: menu de categorias (mensagem de lista) e, ao tocar numa categoria,
+// os produtos dela em carrossel (mensagem interativa "carousel" da Cloud API): cartões com foto,
+// nome, preço e botão "Comprar no site" que o cliente passa para o lado.
 // Limites da Meta: 2 a 10 cartões por mensagem, texto do cartão até 160 caracteres,
 // botão até 20 caracteres, todos os cartões com o mesmo tipo de botão.
 import { GRAPH_FB, HttpError, SUPA_KEY, SUPA_URL, type Env } from './supa'
@@ -11,7 +12,6 @@ export interface CarouselProduct {
   name: string; slug: string; price: number; available: boolean; image_path: string | null
   category: { name: string; sort_order: number | null } | null
 }
-export interface CarouselGroup { title: string; categories: string[]; products: CarouselProduct[] }
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
@@ -28,69 +28,111 @@ export async function loadCarouselProducts(env: Env): Promise<CarouselProduct[]>
   return list.sort((a, b) => order(a) - order(b) || (a.category?.name ?? '').localeCompare(b.category?.name ?? '') || a.name.localeCompare(b.name))
 }
 
-/**
- * Separa os produtos em carrosséis de até 10 cartões, um por categoria.
- * Categoria grande vira partes do mesmo tamanho; categoria com 1 produto junta com a vizinha
- * (o carrossel precisa de pelo menos 2 cartões).
- */
-export function groupCarousels(products: CarouselProduct[], filtro = 'todos'): CarouselGroup[] {
-  const f = norm(filtro)
-  const byCat = new Map<string, CarouselProduct[]>()
+/** Título do botão "Ver mais" (ex.: "Ver mais 2/3") e do botão que volta ao menu. Máx. 20 caracteres. */
+export const MORE_RE = /^Ver mais (\d+)\/(\d+)$/
+export const OTHER_CATEGORIES = 'Outras categorias'
+/** Linha do menu que manda o catálogo em PDF. */
+export const MENU_PDF = 'Catálogo em PDF'
+const ROW_MAX = 24
+
+export interface CategoryInfo { name: string; count: number; minPrice: number }
+
+/** Categorias com produtos publicados, na ordem da loja. */
+export function categories(products: CarouselProduct[]): CategoryInfo[] {
+  const map = new Map<string, CategoryInfo>()
   for (const p of products) {
-    const cat = p.category?.name ?? 'Outros'
-    if (f && f !== 'todos' && norm(cat) !== f) continue
-    byCat.set(cat, [...(byCat.get(cat) ?? []), p])
+    const name = p.category?.name ?? 'Outros'
+    const c = map.get(name) ?? { name, count: 0, minPrice: Infinity }
+    c.count++
+    c.minPrice = Math.min(c.minPrice, Number(p.price))
+    map.set(name, c)
   }
-  const groups: CarouselGroup[] = []
-  for (const [cat, items] of byCat) {
-    const parts = Math.ceil(items.length / MAX_CARDS)
-    const size = Math.ceil(items.length / parts)
-    for (let i = 0; i < items.length; i += size) {
-      groups.push({ title: cat, categories: [cat], products: items.slice(i, i + size) })
-    }
-  }
-  // junta grupos de 1 cartão com o vizinho que tiver espaço
-  for (let i = 0; i < groups.length; i++) {
-    if (groups[i].products.length >= 2) continue
-    // vizinho com menos cartões, para não deixar um carrossel cheio demais
-    const j = [i - 1, i + 1]
-      .filter(k => groups[k] && groups[k].products.length + groups[i].products.length <= MAX_CARDS)
-      .sort((x, y) => groups[x].products.length - groups[y].products.length)[0]
-    if (j === undefined) continue
-    const [a, b] = j > i ? [groups[i], groups[j]] : [groups[j], groups[i]]
-    const merged = { title: `${a.title} e ${b.title}`, categories: [...a.categories, ...b.categories], products: [...a.products, ...b.products] }
-    groups.splice(Math.min(i, j), 2, merged)
-    i = -1
-  }
-  const total = new Map<string, number>()
-  for (const g of groups) total.set(g.title, (total.get(g.title) ?? 0) + 1)
-  const seen = new Map<string, number>()
-  return groups.filter(g => g.products.length >= 2).map(g => {
-    const n = total.get(g.title) ?? 1
-    if (n === 1) return g
-    const k = (seen.get(g.title) ?? 0) + 1
-    seen.set(g.title, k)
-    return { ...g, title: `${g.title} (${k}/${n})` }
-  })
+  return [...map.values()]
 }
+
+/** Acha a categoria pelo texto que o cliente tocou no menu (título da linha, cortado em 24) ou digitou. */
+export function findCategory(products: CarouselProduct[], text: string): string | null {
+  const t = norm(text)
+  if (!t) return null
+  return categories(products).find(c => norm(c.name) === t || norm(c.name.slice(0, ROW_MAX)) === t)?.name ?? null
+}
+
+/** Páginas de até 10 produtos de uma categoria, de tamanhos parecidos (ex.: 16 = 8 + 8). */
+export function categoryPages(products: CarouselProduct[], category: string): CarouselProduct[][] {
+  const items = products.filter(p => (p.category?.name ?? 'Outros') === category)
+  if (!items.length) return []
+  const n = Math.ceil(items.length / MAX_CARDS)
+  const size = Math.ceil(items.length / n)
+  const pages: CarouselProduct[][] = []
+  for (let i = 0; i < items.length; i += size) pages.push(items.slice(i, i + size))
+  return pages
+}
+
+/** Menu de categorias (mensagem de lista: até 10 linhas, título até 24, descrição até 72). */
+export function menuPayload(to: string, cats: CategoryInfo[], withPdf: boolean) {
+  const rows = cats.slice(0, withPdf ? 9 : 10).map((c, i) => ({
+    id: `cat_${i}`,
+    title: c.name.slice(0, ROW_MAX),
+    description: `${c.count} ${c.count === 1 ? 'produto' : 'produtos'} · a partir de ${brl(c.minPrice)}`.slice(0, 72),
+  }))
+  if (withPdf) rows.push({ id: 'pdf', title: MENU_PDF, description: 'Todos os produtos e preços num arquivo só' })
+  return {
+    messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'interactive',
+    interactive: {
+      type: 'list',
+      header: { type: 'text', text: 'Catálogo Reis 3D' },
+      body: { text: 'Escolha uma categoria para ver os produtos com foto e preço. Você pode comprar direto pelo site tocando em "Comprar no site".' },
+      footer: { text: 'reis3d.com.br' },
+      action: { button: 'Ver categorias', sections: [{ title: 'Categorias', rows }] },
+    },
+  }
+}
+
+/** Botões depois dos cartões: "Ver mais k/n" (se houver) e "Outras categorias". */
+export function moreButtonsPayload(to: string, category: string, page: number, total: number, remaining: number) {
+  const buttons = [
+    ...(page < total ? [{ type: 'reply', reply: { id: `mais_${page + 1}`, title: `Ver mais ${page + 1}/${total}` } }] : []),
+    { type: 'reply', reply: { id: 'menu', title: OTHER_CATEGORIES } },
+  ]
+  const text = page < total
+    ? `Tem mais ${remaining} ${remaining === 1 ? 'produto' : 'produtos'} de ${category}.`
+    : 'Quer ver outra categoria?'
+  return { messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'interactive', interactive: { type: 'button', body: { text }, action: { buttons } } }
+}
+
+/** Um produto só (carrossel exige 2 cartões): foto, texto e botão "Comprar no site". */
+export function singlePayload(env: Env, to: string, p: CarouselProduct) {
+  return {
+    messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'interactive',
+    interactive: {
+      type: 'cta_url',
+      header: { type: 'image', image: { link: imageUrl(env, p.image_path ?? '') } },
+      body: { text: cardText(p) },
+      action: { name: 'cta_url', parameters: { display_text: 'Comprar no site', url: `${SITE}/produto/${p.slug}` } },
+    },
+  }
+}
+
+const cardText = (p: CarouselProduct) =>
+  `*${p.name}*`.slice(0, 120) + `\n${brl(Number(p.price))} · ${p.available ? 'Pronta entrega' : 'Sob encomenda'}`
 
 export function imageUrl(env: Env, path: string): string {
   return `${env.SUPABASE_URL || SUPA_URL}/storage/v1/object/public/product-images/${path.split('/').map(encodeURIComponent).join('/')}`
 }
 
-/** Corpo da mensagem interativa de carrossel (exportado para teste). */
-export function carouselPayload(env: Env, to: string, group: CarouselGroup) {
+/** Carrossel de 2 a 10 produtos (exportado para teste). */
+export function carouselPayload(env: Env, to: string, title: string, products: CarouselProduct[]) {
   return {
     messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'interactive',
     interactive: {
       type: 'carousel',
-      body: { text: `*${group.title}*\nPasse para o lado e toque em "Comprar no site" para fazer o pedido.` },
+      body: { text: `*${title}*\nPasse para o lado e toque em "Comprar no site" para fazer o pedido.` },
       action: {
-        cards: group.products.map((p, i) => ({
+        cards: products.map((p, i) => ({
           card_index: i,
           type: 'cta_url',
           header: { type: 'image', image: { link: imageUrl(env, p.image_path ?? '') } },
-          body: { text: `*${p.name}*`.slice(0, 120) + `\n${brl(Number(p.price))} · ${p.available ? 'Pronta entrega' : 'Sob encomenda'}` },
+          body: { text: cardText(p) },
           action: { name: 'cta_url', parameters: { display_text: 'Comprar no site', url: `${SITE}/produto/${p.slug}` } },
         })),
       },
@@ -98,11 +140,12 @@ export function carouselPayload(env: Env, to: string, group: CarouselGroup) {
   }
 }
 
-export async function sendCarousel(env: Env, token: string, phoneNumberId: string, to: string, group: CarouselGroup): Promise<string> {
+/** Envia qualquer mensagem pronta (payload completo) pela Cloud API. Devolve o wamid. */
+export async function sendPayload(token: string, phoneNumberId: string, payload: unknown): Promise<string> {
   const r = await fetch(`${GRAPH_FB}/${phoneNumberId}/messages`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(carouselPayload(env, to, group)),
+    body: JSON.stringify(payload),
   })
   const data = await r.json() as { messages?: { id: string }[]; error?: { message?: string; error_data?: { details?: string } } }
   if (!r.ok || data.error || !data.messages?.[0]) {
