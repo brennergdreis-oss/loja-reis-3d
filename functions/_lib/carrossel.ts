@@ -1,11 +1,10 @@
 // Vitrine no WhatsApp: menu de categorias (mensagem de lista) e, ao tocar numa categoria,
 // os produtos dela em carrossel (mensagem interativa "carousel" da Cloud API): cartões com foto,
-// nome, preço e botão "Comprar no site" que o cliente passa para o lado.
+// nome, preço e um botão com o nome do produto, que o cliente passa para o lado e toca para escolher.
 // Limites da Meta: 2 a 10 cartões por mensagem, texto do cartão até 160 caracteres,
 // botão até 20 caracteres, todos os cartões com o mesmo tipo de botão.
 import { GRAPH_FB, HttpError, SUPA_KEY, SUPA_URL, type Env } from './supa'
 
-const SITE = 'https://reis3d.com.br'
 const MAX_CARDS = 10
 
 export interface CarouselProduct {
@@ -34,6 +33,7 @@ export const OTHER_CATEGORIES = 'Outras categorias'
 /** Linha do menu que manda o catálogo em PDF. */
 export const MENU_PDF = 'Catálogo em PDF'
 const ROW_MAX = 24
+const BUTTON_MAX = 20
 
 export interface CategoryInfo { name: string; count: number; minPrice: number }
 
@@ -81,7 +81,7 @@ export function menuPayload(to: string, cats: CategoryInfo[], withPdf: boolean) 
     interactive: {
       type: 'list',
       header: { type: 'text', text: 'Catálogo Reis 3D' },
-      body: { text: 'Escolha uma categoria para ver os produtos com foto e preço. Você pode comprar direto pelo site tocando em "Comprar no site".' },
+      body: { text: 'Escolha uma categoria para ver os produtos com foto e preço. Gostou de algum? É só tocar no botão dele que eu fecho o seu pedido aqui mesmo.' },
       footer: { text: 'reis3d.com.br' },
       action: { button: 'Ver categorias', sections: [{ title: 'Categorias', rows }] },
     },
@@ -100,17 +100,31 @@ export function moreButtonsPayload(to: string, category: string, page: number, t
   return { messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'interactive', interactive: { type: 'button', body: { text }, action: { buttons } } }
 }
 
-/** Um produto só (carrossel exige 2 cartões): foto, texto e botão "Comprar no site". */
+/** Um produto só (carrossel exige 2 cartões): foto, texto e botão com o nome do produto. */
 export function singlePayload(env: Env, to: string, p: CarouselProduct) {
   return {
     messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'interactive',
     interactive: {
-      type: 'cta_url',
+      type: 'button',
       header: { type: 'image', image: { link: imageUrl(env, p.image_path ?? '') } },
       body: { text: cardText(p) },
-      action: { name: 'cta_url', parameters: { display_text: 'Comprar no site', url: `${SITE}/produto/${p.slug}` } },
+      action: { buttons: [{ type: 'reply', reply: { id: `quero_${p.slug}`.slice(0, 256), title: buttonTitles([p])[0] } }] },
     },
   }
+}
+
+/**
+ * Título do botão de cada cartão: o nome do produto (até 20 caracteres). O toque volta para o robô
+ * como esse texto, então os títulos de uma mesma mensagem não podem se repetir.
+ */
+export function buttonTitles(products: CarouselProduct[]): string[] {
+  const seen = new Set<string>()
+  return products.map((p, i) => {
+    let t = p.name.slice(0, BUTTON_MAX).trim()
+    if (seen.has(t)) t = `${i + 1}. ${p.name}`.slice(0, BUTTON_MAX).trim()
+    seen.add(t)
+    return t
+  })
 }
 
 const cardText = (p: CarouselProduct) =>
@@ -120,20 +134,25 @@ export function imageUrl(env: Env, path: string): string {
   return `${env.SUPABASE_URL || SUPA_URL}/storage/v1/object/public/product-images/${path.split('/').map(encodeURIComponent).join('/')}`
 }
 
-/** Carrossel de 2 a 10 produtos (exportado para teste). */
+/**
+ * Carrossel de 2 a 10 produtos. Cada cartão tem um botão de resposta com o nome do produto:
+ * o cliente escolhe ali mesmo e o robô fecha a venda na conversa (sem mandar ao site).
+ * Formato da Meta: cartão com "type": "cta_url" e "action.buttons" de "quick_reply".
+ */
 export function carouselPayload(env: Env, to: string, title: string, products: CarouselProduct[]) {
+  const titles = buttonTitles(products)
   return {
     messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'interactive',
     interactive: {
       type: 'carousel',
-      body: { text: `*${title}*\nPasse para o lado e toque em "Comprar no site" para fazer o pedido.` },
+      body: { text: `*${title}*\nPasse para o lado e toque no produto que você quer.` },
       action: {
         cards: products.map((p, i) => ({
           card_index: i,
           type: 'cta_url',
           header: { type: 'image', image: { link: imageUrl(env, p.image_path ?? '') } },
           body: { text: cardText(p) },
-          action: { name: 'cta_url', parameters: { display_text: 'Comprar no site', url: `${SITE}/produto/${p.slug}` } },
+          action: { buttons: [{ type: 'quick_reply', quick_reply: { id: `quero_${p.slug}`.slice(0, 256), title: titles[i] } }] },
         })),
       },
     },

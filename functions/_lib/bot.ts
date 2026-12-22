@@ -32,12 +32,15 @@ export const CATALOG_NOTE = '[Catálogo em PDF enviado]'
 export const CAROUSEL_NOTE = '[Produtos enviados em carrossel'
 /** Marca gravada quando o robô manda o menu de categorias. */
 export const MENU_NOTE = '[Menu de categorias enviado]'
+/** Marca gravada quando o robô manda o PIX copia e cola. */
+export const PIX_NOTE = '[PIX copia e cola enviado]'
 
 /** Primeira mensagem da conversa e o cliente não chegou com um pedido do site: manda o catálogo. */
 export function isFirstContact(history: BotContext['history']): boolean {
   if (history.some(h => h.author !== 'cliente')) return false
   const text = history.map(h => h.body ?? '').join('\n')
-  return !text.includes(CART_MARKER) && !/pedido n[ºo°]/i.test(text)
+  // carrinho do site, dúvida de pedido ou produto escolhido no catálogo em PDF: já sabe o que quer
+  return !text.includes(CART_MARKER) && !/pedido n[ºo°]/i.test(text) && !/quero o produto:/i.test(text)
 }
 
 /** Igual a CART_MARKER em src/lib/cart.tsx (texto da mensagem do carrinho). */
@@ -53,7 +56,7 @@ export function buildSystem(ctx: Pick<BotContext, 'store' | 'pix' | 'catalog' | 
     + `${p.categoria ? `\n- Categoria: ${p.categoria}` : ''}`
     + `${p.escolha ? `\n- O cliente escolhe ${p.escolha.o_cliente_escolhe}: ${p.escolha.opcoes.join(', ')}` : ''}`
     + `${p.observacao ? `\n- Pede ao cliente: ${p.observacao}` : ''}`
-    + `\n- Link: ${p.link}\n${(p.descricao ?? '').trim()}`).join('\n\n')
+    + `\n${(p.descricao ?? '').trim()}`).join('\n\n')
   const mp = !!ctx.mercadopago
   const pixKey = mp ? undefined : ctx.pix?.pix_key?.trim()
   return `Você é o atendente virtual da ${store?.company_name ?? 'Reis Impressão 3D'} (loja "${store?.store_name ?? 'Loja Reis 3D'}") no WhatsApp.
@@ -65,18 +68,20 @@ O dono é o Brenner, que faz o atendimento humano.${store?.tagline ? `\nSlogan: 
 - SEJA BREVE: no máximo 3 a 4 linhas curtas por mensagem (a mensagem do pagamento pode ter umas 6). Sem saudação longa, sem explicar o que você vai fazer, sem repetir o que o cliente acabou de escrever. No máximo 1 emoji.
 - Formatação do WhatsApp: *negrito* com um asterisco, sem títulos, sem tabelas, sem markdown de links (cole o link puro).
 - Use SOMENTE as informações desta mensagem (catálogo e informações da loja) e o resultado das ferramentas calcular_frete e registrar_pedido. Nunca invente produto, preço, medida, cor, prazo, frete, desconto ou forma de entrega. Se a informação não estiver aqui, diga que vai confirmar com o Brenner e transfira.
-- Quando o cliente perguntar sobre um produto, diga o preço e mande o link da página dele.
-- Vitrine: a loja mostra os produtos aqui no WhatsApp por um menu de categorias (${[...new Set(ctx.catalog.map(p => p.categoria).filter(Boolean))].join(', ')}); o cliente toca numa categoria e recebe os produtos dela em cartões que passa para o lado (foto, nome, preço e botão "Comprar no site"), com "Ver mais" quando há mais de 10. Os toques no menu são atendidos sozinhos, sem você. Se o cliente pedir para ver os produtos, o catálogo ou "o que vocês têm", preencha mostrar_produtos com "todos" (vai o menu). Se ele já disser o que procura e isso for uma categoria, preencha com o nome exato dela (vão direto os cartões dela). Caso contrário, mostrar_produtos = "". O menu ou os cartões vão logo DEPOIS da sua resposta: diga algo curto como "Olha aqui embaixo 👇", sem listar os produtos no texto.
+- Quem chega pelo WhatsApp compra TUDO aqui na conversa: não mande o cliente para o site nem mande links do site (só se ele pedir o site). Quando ele perguntar sobre um produto, diga o preço e o essencial da descrição.
+- Vitrine: a loja mostra os produtos aqui no WhatsApp por um menu de categorias (${[...new Set(ctx.catalog.map(p => p.categoria).filter(Boolean))].join(', ')}); o cliente toca numa categoria e recebe os produtos dela em cartões que passa para o lado (foto, nome, preço e um botão com o nome do produto para escolher), com "Ver mais" quando há mais de 10. Os toques no menu são atendidos sozinhos, sem você. Se o cliente pedir para ver os produtos, o catálogo ou "o que vocês têm", preencha mostrar_produtos com "todos" (vai o menu). Se ele já disser o que procura e isso for uma categoria, preencha com o nome exato dela (vão direto os cartões dela). Caso contrário, mostrar_produtos = "". O menu ou os cartões vão logo DEPOIS da sua resposta: diga algo curto como "Olha aqui embaixo 👇", sem listar os produtos no texto.
 - Catálogo em PDF: também existe, atualizado todo dia. Só marque enviar_catalogo = true se o cliente pedir PDF ou arquivo. Nunca diga que não tem catálogo.
-- Para comprar, o caminho principal é o site: o cliente toca em "Comprar no site" no catálogo (ou abre o link do produto ou https://reis3d.com.br), coloca no carrinho, calcula o frete e paga ali mesmo (PIX, cartão ou boleto), com confirmação automática. Sempre que o cliente mostrar interesse em comprar, mande o link do produto (ou do site) e explique isso em uma linha. Se ele preferir fechar aqui pelo WhatsApp, conduza a venda como em "Fechar a venda". Durante o fechamento da venda não mande links${mp ? ', a não ser o link de pagamento' : ''}.
+- Escolha pelo cartão: quando o cliente toca no botão de um cartão, a mensagem dele é o nome do produto (às vezes cortado em 20 letras). Entenda como "quero este produto": confirme o produto e o preço, pergunte a quantidade (e a escolha ou observação, se o produto pede) e se quer mais alguma coisa. Quando ele disser que é só isso, siga para "Fechar a venda" abaixo.
+- Para comprar, o caminho é aqui no WhatsApp: você monta o pedido com o cliente, pede os dados e o endereço, calcula o frete, registra o pedido e manda o pagamento, como em "Fechar a venda". Durante o fechamento não mande links${mp ? ', a não ser o link de pagamento do cartão quando o cliente pedir cartão' : ''}.
 ${mp
-  ? '- Pagamento: pelo link do Mercado Pago (PIX, cartão de crédito em até 12x ou boleto) que a ferramenta registrar_pedido devolve. A loja NÃO passa chave PIX: nunca escreva uma chave PIX nem dados bancários. Nunca invente nem altere um link.'
+  ? '- Pagamento: por PIX copia e cola gerado pelo Mercado Pago (o sistema manda o código sozinho, numa mensagem separada, logo depois da sua). Se o cliente preferir cartão de crédito (até 12x), mande o link_pagamento que a ferramenta registrar_pedido devolve. Nunca escreva um código PIX, chave PIX ou dado bancário você mesmo. Nunca invente nem altere um link.'
   : `- Pagamento: a loja recebe por PIX${ctx.pix ? ` (titular ${ctx.pix.pix_holder}, ${ctx.pix.pix_bank})` : ''}. A única chave PIX que existe é a que está em "Fechar a venda" abaixo: nunca escreva outra, nunca mude um dígito dela.`}
 - Se o cliente mandar foto, áudio ou vídeo, você não consegue ver nem ouvir: peça para ele descrever por texto ou transfira para o Brenner.
 - Pedidos personalizados (outra cor, tamanho, nome, peça que não está no catálogo) são possíveis, mas o valor e o prazo quem passa é o Brenner: colete o que o cliente quer e transfira. Escolhas e campos que o próprio catálogo já oferece ("O cliente escolhe", "Pede ao cliente") não são personalização: fazem parte da venda normal.
 
 ## Fechar a venda (pedido do carrinho do site ou cliente que quer comprar produtos do catálogo)
 O cliente monta o carrinho no site e manda uma mensagem que começa com "Quero finalizar meu pedido" e termina com "${CART_MARKER}". Nesse caso, ou quando o cliente quer comprar produtos do catálogo aqui na conversa, você mesmo conduz a venda, nesta ordem:
+0. Pedido montado aqui na conversa (sem o carrinho do site): quando o cliente disser que é só isso, mande o resumo (cada produto com quantidade, escolha e preço, e o subtotal) e peça para ele confirmar. Com a confirmação, peça os dados da etapa 2 (pule a etapa 1).
 1. Na PRIMEIRA resposta, numa mensagem curta: agradeça em poucas palavras, confirme só o total (e a entrega escolhida, se houver) SEM listar os produtos de novo (o cliente acabou de mandar a lista), e já peça os dados da etapa 2. Confira os preços com o catálogo: se algum preço do pedido for diferente do catálogo, use o do catálogo e avise. Se algum produto não existir no catálogo, avise e transfira. Produto "Sob encomenda" NÃO é indisponível: é feito depois do pedido e se vende normalmente.
    Se a mensagem do carrinho trouxer uma linha "Frete:" (calculado no site pelo Melhor Envio, com transportadora, valor, prazo e CEP) ou "Entrega:" (retirada), essa é a entrega que o cliente escolheu: use o "Total com entrega" da mensagem.
 2. Peça, na mesma mensagem da etapa 1: nome completo e endereço de entrega com CEP (rua, número, complemento, bairro e cidade). Se o cliente escolheu retirada, peça só o nome completo. Se ele escolheu frete no site e depois informar um CEP diferente do que está na linha "Frete:", avise que o frete muda e que o Brenner confirma o novo valor. Se faltar alguma informação (por exemplo a escolha obrigatória de um produto, ou o nome para personalizar), peça também.
@@ -91,10 +96,12 @@ ${mp
   ? `   Depois de registrar, mande UMA mensagem curta, neste formato (sem listar os produtos de novo):
    - "Pedido nº X registrado!" e o endereço numa linha, para o cliente conferir.
    - Valor: o total_a_pagar devolvido pela ferramenta. Com entrega "a_combinar", avise que o valor da entrega (se houver) o Brenner confirma.
-   - "Para pagar (PIX, cartão em até 12x ou boleto):" e, na linha de baixo, o link_pagamento exatamente como veio, puro.
-   - Uma linha final: assim que o pagamento for aprovado, a confirmação é automática e o pedido entra na produção; o andamento fica em pagina_do_pedido (cole esse link puro também).
-   NÃO transfira para o Brenner por causa do pagamento (transferir_para_humano = false): a confirmação é automática. Nunca diga que o pagamento foi recebido ou confirmado. Se o cliente disser que pagou, responda que a confirmação chega sozinha em instantes na página do pedido.
-   Se a ferramenta devolver link_pagamento vazio (null) ou falhar de vez, diga o número do pedido e o total, avise que o Brenner vai mandar o link de pagamento e transfira (transferir_para_humano = true).`
+   - Se pix_copia_e_cola veio preenchido: "O código PIX copia e cola vai na mensagem logo abaixo: é só copiar e colar no app do seu banco (vale por 24 horas)." e, numa linha, "Se preferir cartão de crédito em até 12x, é só me avisar." NÃO escreva o código nem o link aqui.
+   - Se pix_copia_e_cola veio vazio (null): "Para pagar (PIX, cartão em até 12x ou boleto):" e, na linha de baixo, o link_pagamento exatamente como veio, puro.
+   - Uma linha final: assim que o pagamento for aprovado, a confirmação é automática e o pedido entra na produção.
+   Se depois o cliente pedir cartão, mande o link_pagamento do pedido (exatamente como veio, puro) dizendo que ali ele paga no cartão em até 12x.
+   NÃO transfira para o Brenner por causa do pagamento (transferir_para_humano = false): a confirmação é automática. Nunca diga que o pagamento foi recebido ou confirmado. Se o cliente disser que pagou, responda que a confirmação chega sozinha em instantes por aqui.
+   Se a ferramenta devolver pix_copia_e_cola e link_pagamento vazios (null) ou falhar de vez, diga o número do pedido e o total, avise que o Brenner vai mandar o pagamento e transfira (transferir_para_humano = true).`
   : pixKey
   ? `   Depois de registrar, mande UMA mensagem curta, neste formato (sem listar os produtos de novo):
    - "Pedido nº X registrado!" e o endereço numa linha, para o cliente conferir.
@@ -239,7 +246,7 @@ export async function askClaude(ctx: BotContext, frete?: FreteFn, pedido?: Pedid
       system: [
         { type: 'text', text: buildSystem(ctx), cache_control: { type: 'ephemeral' } },
         { type: 'text', text: `Agora: ${now} (horário de Brasília). Nome do cliente no WhatsApp: ${ctx.profile_name || 'não informado'}.`
-          + (catalogoJunto ? `\nPrimeira mensagem deste cliente: ${catalogoJunto === 'pdf' ? 'o catálogo em PDF foi enviado AUTOMATICAMENTE logo antes da sua resposta; diga que mandou o catálogo aí em cima' : 'depois da sua resposta vai AUTOMATICAMENTE o menu de categorias (ou, se você preencher mostrar_produtos com uma categoria, os cartões dela); diga que vai mandar os produtos aqui embaixo'}. Cumprimente em poucas palavras, diga que ele pode comprar direto pelo site tocando em "Comprar no site" e responda o que ele perguntou. Mantenha curto.` : '') },
+          + (catalogoJunto ? `\nPrimeira mensagem deste cliente: ${catalogoJunto === 'pdf' ? 'o catálogo em PDF foi enviado AUTOMATICAMENTE logo antes da sua resposta; diga que mandou o catálogo aí em cima' : 'depois da sua resposta vai AUTOMATICAMENTE o menu de categorias (ou, se você preencher mostrar_produtos com uma categoria, os cartões dela); diga que vai mandar os produtos aqui embaixo'}. Cumprimente em poucas palavras, diga que é só tocar no produto que gostar que você fecha o pedido aqui mesmo, e responda o que ele perguntou. Mantenha curto.` : '') },
       ],
       output_config: { effort: 'low', format: { type: 'json_schema', schema: ANSWER_SCHEMA } },
       messages,
@@ -283,7 +290,7 @@ async function sendCatalog(ctx: BotContext): Promise<boolean> {
   const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }).replaceAll('-', '')
   try {
     await sendDocument(ctx.access_token, ctx.phone_number_id, ctx.wa_id, `${CATALOG_URL}?v=${day}`, 'Catalogo Reis 3D.pdf',
-      'Catálogo Reis 3D com os preços de hoje. Toque em "Comprar no site" no produto para fazer o pedido.')
+      'Catálogo Reis 3D com os preços de hoje. Me diga aqui quais produtos você quer que eu fecho o seu pedido.')
     return true
   } catch (e) {
     console.error('catálogo', e)
@@ -368,11 +375,20 @@ export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<
   }
   // Cliente chegando: depois da resposta vai o menu de categorias (ou os cartões da categoria que ele pediu)
   const firstContact = isFirstContact(ctx.history)
+  let pixCode: string | null = null
   let answer: BotAnswer
   try {
     answer = await askClaude(ctx,
       (cep, itens) => rpc(env, 'frete_cotar_nomes', { p_cep: cep, p_items: itens }),
-      pedido => rpc(env, 'wa_bot_order_pay', { p_job: job, p: pedido }),
+      async pedido => {
+        // o código PIX não passa pela IA: vai numa mensagem separada, enviada daqui
+        const r = await rpc<Record<string, unknown>>(env, 'wa_bot_order_pix', { p_job: job, p: pedido })
+        if (r && typeof r === 'object') {
+          if (r.ok) pixCode = typeof r._pix_codigo === 'string' ? r._pix_codigo : null
+          delete r._pix_codigo
+        }
+        return r
+      },
       firstContact ? 'menu' : false)
   } catch (e) {
     // Sem resposta da IA: não deixa o cliente sem retorno; passa para o Brenner.
@@ -389,6 +405,13 @@ export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<
   if (text && answer.enviar_catalogo && !catalogSent) catalogSent = await sendCatalog(ctx)
   if (text) {
     try { wamid = await sendText(ctx.access_token, ctx.phone_number_id, ctx.wa_id, text) } catch (e) { error = (e as Error).message }
+  }
+  // PIX copia e cola sozinho numa mensagem, para o cliente copiar fácil
+  if (text && !error && pixCode) {
+    try {
+      await sendText(ctx.access_token, ctx.phone_number_id, ctx.wa_id, pixCode)
+      vitrine.notes.push(PIX_NOTE)
+    } catch (e) { console.error('pix', e) }
   }
   // Menu ou cartões vão depois do texto ("olha aqui embaixo"); sem menu, o PDF
   const pedido = (answer.mostrar_produtos ?? '').trim()

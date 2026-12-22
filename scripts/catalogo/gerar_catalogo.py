@@ -10,6 +10,7 @@ import io
 import json
 import os
 import sys
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
@@ -87,12 +88,12 @@ def header(c: canvas.Canvas, first: bool, today: str):
         c.drawString(M, H - 84, 'Decoração, presentes e brinquedos impressos em 3D')
         c.setFillColor(ORANGE)
         c.setFont('Helvetica-Bold', 13)
-        c.drawString(M, H - 112, 'Toque em "Comprar no site" para fechar o pedido em reis3d.com.br')
-        c.linkURL(SITE, (M, H - 118, W - M, H - 100), relative=0)
+        c.drawString(M, H - 112, 'Toque em "Pedir pelo WhatsApp" e a gente fecha seu pedido por lá')
+        c.linkURL(WHATSAPP_LINK, (M, H - 118, W - M, H - 100), relative=0)
         c.setFillColor(HexColor('#c9c9d1'))
         c.setFont('Helvetica', 10)
-        c.drawString(M, H - 132, 'Coloque no carrinho, informe o CEP, escolha a entrega e pague por PIX, cartão em até 12x')
-        c.drawString(M, H - 145, f'ou boleto (Mercado Pago). Dúvidas ou peça personalizada: WhatsApp {WHATSAPP}.')
+        c.drawString(M, H - 132, f'WhatsApp {WHATSAPP}: escolha os produtos, a gente calcula o frete e você paga por PIX')
+        c.drawString(M, H - 145, 'ou cartão em até 12x. Também dá para comprar direto no site reis3d.com.br.')
         c.linkURL(WHATSAPP_LINK, (M, H - 150, W - M, H - 140), relative=0)
         c.setFillColor(GREY)
         c.setFont('Helvetica-Oblique', 9)
@@ -132,7 +133,7 @@ def card(c: canvas.Canvas, x: float, top: float, w: float, p: dict, photo):
         c.setFillColor(GREY)
         c.setFont('Helvetica', 10)
         c.drawCentredString(x + w / 2, top - img_h / 2, 'foto em breve')
-    url = f"{SITE}/produto/{p['slug']}"
+    url = f"{WHATSAPP_LINK}?text=" + urllib.parse.quote(f"Olá! Quero o produto: {p['name']}")
     c.linkURL(url, (x, top - img_h, x + w, top), relative=0)
     y = top - img_h - 14
     c.setFillColor(DARK)
@@ -152,7 +153,7 @@ def card(c: canvas.Canvas, x: float, top: float, w: float, p: dict, photo):
     c.roundRect(x + 7, by, w - 14, 15, 7.5, stroke=0, fill=1)
     c.setFillColor(white)
     c.setFont('Helvetica-Bold', 8.5)
-    c.drawCentredString(x + w / 2, by + 4.5, 'Comprar no site  ›')
+    c.drawCentredString(x + w / 2, by + 4.5, 'Pedir pelo WhatsApp  ›')
     c.linkURL(url, (x + 7, by, x + w - 7, by + 15), relative=0)
 
 
