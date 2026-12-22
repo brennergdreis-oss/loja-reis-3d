@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { rpc, sendDocument, sendText } from './whatsapp'
+import { groupCarousels, loadCarouselProducts, sendCarousel } from './carrossel'
 import type { Env } from './supa'
 
 interface Product {
@@ -18,12 +19,14 @@ interface BotContext {
   mercadopago?: boolean
   history: { author: 'cliente' | 'robo' | 'humano'; body: string | null; at: string }[]
 }
-interface BotAnswer { resposta: string; transferir_para_humano: boolean; motivo: string; enviar_catalogo?: boolean }
+interface BotAnswer { resposta: string; transferir_para_humano: boolean; motivo: string; enviar_catalogo?: boolean; mostrar_produtos?: string }
 
 /** Catálogo em PDF gerado todo fim de dia (functions/catalogo.pdf.ts). */
 export const CATALOG_URL = 'https://reis3d.com.br/catalogo.pdf'
 /** Marca gravada no histórico quando o robô manda o catálogo (o robô lê o histórico e sabe que já enviou). */
 export const CATALOG_NOTE = '[Catálogo em PDF enviado]'
+/** Marca gravada no histórico quando o robô manda os produtos em carrossel. */
+export const CAROUSEL_NOTE = '[Produtos enviados em carrossel'
 
 /** Primeira mensagem da conversa e o cliente não chegou com um pedido do site: manda o catálogo. */
 export function isFirstContact(history: BotContext['history']): boolean {
@@ -58,7 +61,8 @@ O dono é o Brenner, que faz o atendimento humano.${store?.tagline ? `\nSlogan: 
 - Formatação do WhatsApp: *negrito* com um asterisco, sem títulos, sem tabelas, sem markdown de links (cole o link puro).
 - Use SOMENTE as informações desta mensagem (catálogo e informações da loja) e o resultado das ferramentas calcular_frete e registrar_pedido. Nunca invente produto, preço, medida, cor, prazo, frete, desconto ou forma de entrega. Se a informação não estiver aqui, diga que vai confirmar com o Brenner e transfira.
 - Quando o cliente perguntar sobre um produto, diga o preço e mande o link da página dele.
-- Catálogo: a loja TEM catálogo em PDF, atualizado todo dia (produtos, preços e se é pronta entrega ou sob encomenda). Ele é enviado automaticamente na primeira mensagem da conversa. Se o cliente pedir o catálogo, a lista de produtos ou "o que vocês têm", marque enviar_catalogo = true (o PDF vai junto com a sua resposta). Nunca diga que não tem catálogo ou PDF.
+- Vitrine em carrossel: a loja mostra os produtos aqui no WhatsApp em cartões que o cliente passa para o lado (foto, nome, preço e botão "Comprar no site"). Na primeira mensagem da conversa todos os produtos vão automaticamente. Depois, se o cliente pedir para ver os produtos, o catálogo ou "o que vocês têm", preencha mostrar_produtos com "todos"; se ele quiser ver uma categoria, com o nome exato dela (${[...new Set(ctx.catalog.map(p => p.categoria).filter(Boolean))].join(', ')}). Caso contrário, mostrar_produtos = "". Os cartões vão logo DEPOIS da sua resposta: diga algo curto como "Olha os modelos aqui embaixo 👇", sem listar os produtos no texto. Categoria com um produto só: mande o link dele em vez do carrossel.
+- Catálogo em PDF: também existe, atualizado todo dia. Só marque enviar_catalogo = true se o cliente pedir PDF ou arquivo. Nunca diga que não tem catálogo.
 - Para comprar, o caminho principal é o site: o cliente toca em "Comprar no site" no catálogo (ou abre o link do produto ou https://reis3d.com.br), coloca no carrinho, calcula o frete e paga ali mesmo (PIX, cartão ou boleto), com confirmação automática. Sempre que o cliente mostrar interesse em comprar, mande o link do produto (ou do site) e explique isso em uma linha. Se ele preferir fechar aqui pelo WhatsApp, conduza a venda como em "Fechar a venda". Durante o fechamento da venda não mande links${mp ? ', a não ser o link de pagamento' : ''}.
 ${mp
   ? '- Pagamento: pelo link do Mercado Pago (PIX, cartão de crédito em até 12x ou boleto) que a ferramenta registrar_pedido devolve. A loja NÃO passa chave PIX: nunca escreva uma chave PIX nem dados bancários. Nunca invente nem altere um link.'
@@ -134,9 +138,10 @@ const ANSWER_SCHEMA = {
     resposta: { type: 'string', description: 'Mensagem a enviar ao cliente no WhatsApp' },
     transferir_para_humano: { type: 'boolean' },
     motivo: { type: 'string', description: 'Resumo para o Brenner quando transferir; vazio caso contrário' },
-    enviar_catalogo: { type: 'boolean', description: 'true para mandar o catálogo em PDF junto com a resposta (cliente pediu o catálogo ou a lista de produtos)' },
+    enviar_catalogo: { type: 'boolean', description: 'true para mandar o catálogo em PDF junto com a resposta (cliente pediu PDF ou arquivo)' },
+    mostrar_produtos: { type: 'string', description: '"todos", o nome exato de uma categoria, ou "" para não mandar o carrossel de produtos' },
   },
-  required: ['resposta', 'transferir_para_humano', 'motivo', 'enviar_catalogo'],
+  required: ['resposta', 'transferir_para_humano', 'motivo', 'enviar_catalogo', 'mostrar_produtos'],
   additionalProperties: false,
 }
 
@@ -213,7 +218,7 @@ const PEDIDO_TOOL: Anthropic.Tool = {
 
 export type PedidoFn = (pedido: Record<string, unknown>) => Promise<unknown>
 
-export async function askClaude(ctx: BotContext, frete?: FreteFn, pedido?: PedidoFn, catalogoJunto = false): Promise<BotAnswer> {
+export async function askClaude(ctx: BotContext, frete?: FreteFn, pedido?: PedidoFn, catalogoJunto: false | 'pdf' | 'carrossel' = false): Promise<BotAnswer> {
   const messages = buildMessages(ctx.history)
   if (!messages.length) return { resposta: '', transferir_para_humano: false, motivo: '' }
   const client = new Anthropic({ apiKey: ctx.anthropic_api_key, maxRetries: 1, timeout: 20_000 })
@@ -229,7 +234,7 @@ export async function askClaude(ctx: BotContext, frete?: FreteFn, pedido?: Pedid
       system: [
         { type: 'text', text: buildSystem(ctx), cache_control: { type: 'ephemeral' } },
         { type: 'text', text: `Agora: ${now} (horário de Brasília). Nome do cliente no WhatsApp: ${ctx.profile_name || 'não informado'}.`
-          + (catalogoJunto ? `\nPrimeira mensagem deste cliente: o catálogo em PDF vai AUTOMATICAMENTE logo antes da sua resposta. Cumprimente em poucas palavras, diga que mandou o catálogo e que ele pode comprar direto pelo site (https://reis3d.com.br) tocando em "Comprar no site", e responda o que ele perguntou. Mantenha curto.` : '') },
+          + (catalogoJunto ? `\nPrimeira mensagem deste cliente: ${catalogoJunto === 'carrossel' ? 'os produtos em carrossel (cartões que ele passa para o lado) foram enviados' : 'o catálogo em PDF foi enviado'} AUTOMATICAMENTE logo antes da sua resposta. Cumprimente em poucas palavras, diga que mandou os nossos produtos aí em cima e que ele pode comprar direto pelo site tocando em "Comprar no site", e responda o que ele perguntou. Deixe mostrar_produtos = "" e enviar_catalogo = false. Mantenha curto.` : '') },
       ],
       output_config: { effort: 'low', format: { type: 'json_schema', schema: ANSWER_SCHEMA } },
       messages,
@@ -281,6 +286,21 @@ async function sendCatalog(ctx: BotContext): Promise<boolean> {
   }
 }
 
+/** Manda os produtos em carrossel ("todos" ou uma categoria). Devolve os títulos enviados; [] se nada foi. */
+async function sendProducts(env: Env, ctx: BotContext, filtro: string): Promise<string[]> {
+  const sent: string[] = []
+  try {
+    const groups = groupCarousels(await loadCarouselProducts(env), filtro)
+    for (const g of groups) {
+      await sendCarousel(env, ctx.access_token, ctx.phone_number_id, ctx.wa_id, g)
+      sent.push(g.title)
+    }
+  } catch (e) {
+    console.error('carrossel', e)
+  }
+  return sent
+}
+
 /** Responde uma mensagem do cliente (roda depois que o webhook já devolveu 200 para a Meta). */
 export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<void> {
   // Espera um pouco: se o cliente mandar várias mensagens seguidas, só a última é respondida.
@@ -289,21 +309,29 @@ export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<
   if (ctx.skip) return
   // Mercado Pago ligado: o pedido ganha link de pagamento e o robô não passa chave PIX
   ctx.mercadopago = await rpc<{ mercadopago?: boolean }>(env, 'loja_checkout_status', {}).then(r => !!r?.mercadopago).catch(() => false)
-  // Cliente chegando: o catálogo do dia vai antes da resposta (e a IA só diz que mandou se o envio deu certo)
-  let catalogSent = isFirstContact(ctx.history) && await sendCatalog(ctx)
+  // Cliente chegando: os produtos em carrossel vão antes da resposta (sem carrossel, o PDF do dia).
+  // A IA só diz que mandou se o envio deu certo.
+  let catalogSent = false
+  let carouselSent: string[] = []
+  if (isFirstContact(ctx.history)) {
+    carouselSent = await sendProducts(env, ctx, 'todos')
+    if (!carouselSent.length) catalogSent = await sendCatalog(ctx)
+  }
+  const notes = () => [carouselSent.length ? `${CAROUSEL_NOTE}: ${carouselSent.join(', ')}]` : '', catalogSent ? CATALOG_NOTE : ''].filter(Boolean).join('\n')
+  const withNotes = (t: string) => [notes(), t].filter(Boolean).join('\n')
   let answer: BotAnswer
   try {
     answer = await askClaude(ctx,
       (cep, itens) => rpc(env, 'frete_cotar_nomes', { p_cep: cep, p_items: itens }),
       pedido => rpc(env, 'wa_bot_order_pay', { p_job: job, p: pedido }),
-      catalogSent)
+      carouselSent.length ? 'carrossel' : catalogSent ? 'pdf' : false)
   } catch (e) {
     // Sem resposta da IA: não deixa o cliente sem retorno; passa para o Brenner.
     const msg = `IA: ${(e as Error).message}`.slice(0, 300)
     let wamid: string | null = null
     try { wamid = await sendText(ctx.access_token, ctx.phone_number_id, ctx.wa_id, ctx.handoff_message) } catch { /* registra abaixo */ }
     const sent = wamid ? ctx.handoff_message : ''
-    await rpc(env, 'wa_bot_reply', { p_job: job, p_text: catalogSent ? `${CATALOG_NOTE}\n${sent}` : sent, p_wa_message_id: wamid, p_handoff: true, p_reason: 'robô sem resposta da IA', p_error: msg })
+    await rpc(env, 'wa_bot_reply', { p_job: job, p_text: withNotes(sent), p_wa_message_id: wamid, p_handoff: true, p_reason: 'robô sem resposta da IA', p_error: msg })
     return
   }
   const text = answer.resposta.trim() || (answer.transferir_para_humano ? ctx.handoff_message : '')
@@ -313,8 +341,14 @@ export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<
   if (text) {
     try { wamid = await sendText(ctx.access_token, ctx.phone_number_id, ctx.wa_id, text) } catch (e) { error = (e as Error).message }
   }
+  // Carrossel pedido pela IA vai depois do texto ("olha os modelos aqui embaixo")
+  const pedidoCarrossel = (answer.mostrar_produtos ?? '').trim()
+  if (text && !error && pedidoCarrossel && !carouselSent.length) {
+    carouselSent = await sendProducts(env, ctx, pedidoCarrossel)
+    if (!carouselSent.length && pedidoCarrossel.toLowerCase() === 'todos' && !catalogSent) catalogSent = await sendCatalog(ctx)
+  }
   await rpc(env, 'wa_bot_reply', {
-    p_job: job, p_text: catalogSent ? `${CATALOG_NOTE}\n${text}` : text, p_wa_message_id: wamid,
+    p_job: job, p_text: withNotes(text), p_wa_message_id: wamid,
     p_handoff: answer.transferir_para_humano, p_reason: answer.motivo || null, p_error: error,
   })
 }
