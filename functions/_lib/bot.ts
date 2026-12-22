@@ -2,7 +2,8 @@ import Anthropic from '@anthropic-ai/sdk'
 import { rpc, sendDocument, sendText } from './whatsapp'
 import {
   MENU_PDF, MORE_RE, OTHER_CATEGORIES, carouselPayload, categories, categoryPages, findCategory,
-  loadCarouselProducts, menuPayload, moreButtonsPayload, sendPayload, singlePayload, type CarouselProduct,
+  findOption, findProduct, loadCarouselProducts, menuPayload, moreButtonsPayload, moreOptionsPayload, optionPages,
+  optionPhotoPayload, optionsCarouselPayload, optionsWithPhoto, sendPayload, singlePayload, type CarouselProduct,
 } from './carrossel'
 import type { Env } from './supa'
 
@@ -18,11 +19,16 @@ interface BotContext {
   store: { store_name: string; company_name: string; whatsapp: string; instagram: string; tagline: string | null } | null
   pix: { pix_key?: string | null; pix_holder: string; pix_bank: string } | null
   catalog: Product[]
+  /** Produtos com foto de cada opção (preenchido em runBotJob). */
+  com_fotos_opcoes?: string[]
   /** Mercado Pago ligado no Gestor: o pedido ganha link de pagamento (preenchido em runBotJob). */
   mercadopago?: boolean
   history: { author: 'cliente' | 'robo' | 'humano'; body: string | null; at: string }[]
 }
-interface BotAnswer { resposta: string; transferir_para_humano: boolean; motivo: string; enviar_catalogo?: boolean; mostrar_produtos?: string }
+interface BotAnswer {
+  resposta: string; transferir_para_humano: boolean; motivo: string; enviar_catalogo?: boolean; mostrar_produtos?: string
+  mostrar_opcoes?: string; foto_da_escolha?: { produto: string; opcao: string }
+}
 
 /** Catálogo em PDF gerado todo fim de dia (functions/catalogo.pdf.ts). */
 export const CATALOG_URL = 'https://reis3d.com.br/catalogo.pdf'
@@ -34,6 +40,8 @@ export const CAROUSEL_NOTE = '[Produtos enviados em carrossel'
 export const MENU_NOTE = '[Menu de categorias enviado]'
 /** Marca gravada quando o robô manda o PIX copia e cola. */
 export const PIX_NOTE = '[PIX copia e cola enviado]'
+/** Na nota do carrossel de opções: "[Produtos enviados em carrossel: opções de Caneca 1/2]". */
+const OPTIONS_PREFIX = 'opções de '
 
 /** Primeira mensagem da conversa e o cliente não chegou com um pedido do site: manda o catálogo. */
 export function isFirstContact(history: BotContext['history']): boolean {
@@ -71,6 +79,7 @@ O dono é o Brenner, que faz o atendimento humano.${store?.tagline ? `\nSlogan: 
 - Quem chega pelo WhatsApp compra TUDO aqui na conversa: não mande o cliente para o site nem mande links do site (só se ele pedir o site). Quando ele perguntar sobre um produto, diga o preço e o essencial da descrição.
 - Vitrine: a loja mostra os produtos aqui no WhatsApp por um menu de categorias (${[...new Set(ctx.catalog.map(p => p.categoria).filter(Boolean))].join(', ')}); o cliente toca numa categoria e recebe os produtos dela em cartões que passa para o lado (foto, nome, preço e um botão com o nome do produto para escolher), com "Ver mais" quando há mais de 10. Os toques no menu são atendidos sozinhos, sem você. Se o cliente pedir para ver os produtos, o catálogo ou "o que vocês têm", preencha mostrar_produtos com "todos" (vai o menu). Se ele já disser o que procura e isso for uma categoria, preencha com o nome exato dela (vão direto os cartões dela). Caso contrário, mostrar_produtos = "". O menu ou os cartões vão logo DEPOIS da sua resposta: diga algo curto como "Olha aqui embaixo 👇", sem listar os produtos no texto.
 - Catálogo em PDF: também existe, atualizado todo dia. Só marque enviar_catalogo = true se o cliente pedir PDF ou arquivo. Nunca diga que não tem catálogo.
+- Opções com foto: alguns produtos têm uma foto de cada opção (lista "Produtos com foto de cada opção" no fim). Quando o cliente quiser um desses e ainda não tiver escolhido a opção, preencha mostrar_opcoes com o nome exato do produto: vai logo depois da sua resposta um carrossel com a foto de cada opção, e ele toca na que quer (diga para escolher ali embaixo, sem listar as opções). Quando ele escolher a opção (tocando ou escrevendo), preencha foto_da_escolha com o produto e a opção exatos: a foto daquele modelo vai logo ANTES da sua resposta; peça para ele conferir se é esse o modelo e continue a venda (nome, quantidade...). Nos outros casos, mostrar_opcoes = "" e foto_da_escolha com os dois "".
 - Escolha pelo cartão: quando o cliente toca no botão de um cartão, a mensagem dele é o nome do produto (às vezes cortado em 20 letras). Entenda como "quero este produto": confirme o produto e o preço, pergunte a quantidade (e a escolha ou observação, se o produto pede) e se quer mais alguma coisa. Quando ele disser que é só isso, siga para "Fechar a venda" abaixo.
 - Para comprar, o caminho é aqui no WhatsApp: você monta o pedido com o cliente, pede os dados e o endereço, calcula o frete, registra o pedido e manda o pagamento, como em "Fechar a venda". Durante o fechamento não mande links${mp ? ', a não ser o link de pagamento do cartão quando o cliente pedir cartão' : ''}.
 ${mp
@@ -152,8 +161,16 @@ const ANSWER_SCHEMA = {
     motivo: { type: 'string', description: 'Resumo para o Brenner quando transferir; vazio caso contrário' },
     enviar_catalogo: { type: 'boolean', description: 'true para mandar o catálogo em PDF junto com a resposta (cliente pediu PDF ou arquivo)' },
     mostrar_produtos: { type: 'string', description: '"todos" (menu de categorias), o nome exato de uma categoria (cartões dela), ou ""' },
+    mostrar_opcoes: { type: 'string', description: 'Nome exato do produto para mandar o carrossel com a foto de cada opção (ex.: cada clube); "" para não mandar' },
+    foto_da_escolha: {
+      type: 'object',
+      description: 'Foto da opção que o cliente acabou de escolher, para ele conferir o modelo; os dois "" para não mandar',
+      properties: { produto: { type: 'string' }, opcao: { type: 'string' } },
+      required: ['produto', 'opcao'],
+      additionalProperties: false,
+    },
   },
-  required: ['resposta', 'transferir_para_humano', 'motivo', 'enviar_catalogo', 'mostrar_produtos'],
+  required: ['resposta', 'transferir_para_humano', 'motivo', 'enviar_catalogo', 'mostrar_produtos', 'mostrar_opcoes', 'foto_da_escolha'],
   additionalProperties: false,
 }
 
@@ -246,6 +263,7 @@ export async function askClaude(ctx: BotContext, frete?: FreteFn, pedido?: Pedid
       system: [
         { type: 'text', text: buildSystem(ctx), cache_control: { type: 'ephemeral' } },
         { type: 'text', text: `Agora: ${now} (horário de Brasília). Nome do cliente no WhatsApp: ${ctx.profile_name || 'não informado'}.`
+          + (ctx.com_fotos_opcoes?.length ? `\nProdutos com foto de cada opção: ${ctx.com_fotos_opcoes.join('; ')}.` : '')
           + (catalogoJunto ? `\nPrimeira mensagem deste cliente: ${catalogoJunto === 'pdf' ? 'o catálogo em PDF foi enviado AUTOMATICAMENTE logo antes da sua resposta; diga que mandou o catálogo aí em cima' : 'depois da sua resposta vai AUTOMATICAMENTE o menu de categorias (ou, se você preencher mostrar_produtos com uma categoria, os cartões dela); diga que vai mandar os produtos aqui embaixo'}. Cumprimente em poucas palavras, diga que é só tocar no produto que gostar que você fecha o pedido aqui mesmo, e responda o que ele perguntou. Mantenha curto.` : '') },
       ],
       output_config: { effort: 'low', format: { type: 'json_schema', schema: ANSWER_SCHEMA } },
@@ -332,6 +350,38 @@ class Vitrine {
     } catch (e) { console.error('carrossel', e); return false }
   }
 
+  /** Carrossel com a foto de cada opção de um produto (página `page`), mais o "Ver mais" se houver. */
+  async options(productName: string, page = 1): Promise<boolean> {
+    try {
+      const p = findProduct(await this.list(), productName)
+      if (!p) return false
+      const pages = optionPages(p)
+      const items = pages[page - 1]
+      if (!items) return false
+      if (items.length === 1) await this.send(optionPhotoPayload(this.env, this.ctx.wa_id, p, items[0].value, items[0].path))
+      else await this.send(optionsCarouselPayload(this.env, this.ctx.wa_id, p, items, page, pages.length))
+      this.notes.push(`${CAROUSEL_NOTE}: ${OPTIONS_PREFIX}${p.name} ${page}/${pages.length}]`)
+      if (page < pages.length) {
+        const remaining = pages.slice(page).reduce((n, x) => n + x.length, 0)
+        await this.send(moreOptionsPayload(this.ctx.wa_id, p.option_label || 'opção', page, pages.length, remaining)).catch(e => console.error('botões', e))
+      }
+      return true
+    } catch (e) { console.error('opções', e); return false }
+  }
+
+  /** Foto da opção escolhida. */
+  async optionPhoto(productName: string, option: string): Promise<boolean> {
+    try {
+      const p = findProduct(await this.list(), productName)
+      const value = p ? findOption(p, option) : null
+      const path = value ? p?.option_images?.[value] : null
+      if (!p || !value || !path) return false
+      await this.send(optionPhotoPayload(this.env, this.ctx.wa_id, p, value, path))
+      this.notes.push(`[Foto enviada: ${p.name} - ${value}]`)
+      return true
+    } catch (e) { console.error('foto da opção', e); return false }
+  }
+
   /** Toques nos botões do menu e dos cartões: respondidos sem a IA. true se tratou a mensagem. */
   async handleTap(text: string): Promise<boolean> {
     const t = text.trim()
@@ -347,7 +397,9 @@ class Vitrine {
       const prev = new RegExp(`^\\${CAROUSEL_NOTE}: (.+) (\\d+)/${more[2]}\\]$`, 'm')
       for (const h of [...this.ctx.history].reverse()) {
         const m = h.author === 'robo' ? prev.exec(h.body ?? '') : null
-        if (m) return this.category(m[1], Number(more[1]))
+        if (m) return m[1].startsWith(OPTIONS_PREFIX)
+          ? this.options(m[1].slice(OPTIONS_PREFIX.length), Number(more[1]))
+          : this.category(m[1], Number(more[1]))
       }
       return false
     }
@@ -365,6 +417,9 @@ export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<
   // Mercado Pago ligado: o pedido ganha link de pagamento e o robô não passa chave PIX
   ctx.mercadopago = await rpc<{ mercadopago?: boolean }>(env, 'loja_checkout_status', {}).then(r => !!r?.mercadopago).catch(() => false)
   const vitrine = new Vitrine(env, ctx)
+  ctx.com_fotos_opcoes = await vitrine.list()
+    .then(ps => ps.filter(p => optionsWithPhoto(p).length).map(p => `${p.name} (${(p.option_label || 'opção').toLowerCase()})`))
+    .catch(() => [])
   let catalogSent = false
   const withNotes = (t: string) => [...vitrine.notes, catalogSent ? CATALOG_NOTE : '', t].filter(Boolean).join('\n')
   // Toque no menu de categorias ou nos botões "Ver mais"/"Outras categorias": responde sem a IA
@@ -403,6 +458,10 @@ export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<
   let wamid: string | null = null
   let error: string | null = null
   if (text && answer.enviar_catalogo && !catalogSent) catalogSent = await sendCatalog(ctx)
+  // Foto do modelo escolhido vai antes do texto ("é esse aqui?")
+  if (text && answer.foto_da_escolha?.produto && answer.foto_da_escolha.opcao) {
+    await vitrine.optionPhoto(answer.foto_da_escolha.produto, answer.foto_da_escolha.opcao)
+  }
   if (text) {
     try { wamid = await sendText(ctx.access_token, ctx.phone_number_id, ctx.wa_id, text) } catch (e) { error = (e as Error).message }
   }
@@ -413,6 +472,8 @@ export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<
       vitrine.notes.push(PIX_NOTE)
     } catch (e) { console.error('pix', e) }
   }
+  // Fotos das opções vão depois do texto ("escolha aqui embaixo")
+  if (text && !error && (answer.mostrar_opcoes ?? '').trim()) await vitrine.options(answer.mostrar_opcoes!.trim())
   // Menu ou cartões vão depois do texto ("olha aqui embaixo"); sem menu, o PDF
   const pedido = (answer.mostrar_produtos ?? '').trim()
   if (!error && !answer.transferir_para_humano && (text || firstContact)) {

@@ -10,6 +10,7 @@ const MAX_CARDS = 10
 export interface CarouselProduct {
   name: string; slug: string; price: number; available: boolean; image_path: string | null
   category: { name: string; sort_order: number | null } | null
+  option_label?: string | null; option_values?: string[] | null; option_images?: Record<string, string> | null
 }
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -19,7 +20,7 @@ const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').t
 export async function loadCarouselProducts(env: Env): Promise<CarouselProduct[]> {
   const base = env.SUPABASE_URL || SUPA_URL
   const key = env.SUPABASE_KEY || SUPA_KEY
-  const r = await fetch(`${base}/rest/v1/products?select=name,slug,price,available,image_path,category:categories(name,sort_order)&published=eq.true&image_path=not.is.null&order=name`,
+  const r = await fetch(`${base}/rest/v1/products?select=name,slug,price,available,image_path,option_label,option_values,option_images,category:categories(name,sort_order)&published=eq.true&image_path=not.is.null&order=name`,
     { headers: { apikey: key, Authorization: `Bearer ${key}` } })
   if (!r.ok) throw new HttpError(502, `Banco: ${r.status}`)
   const list = await r.json() as CarouselProduct[]
@@ -100,6 +101,18 @@ export function moreButtonsPayload(to: string, category: string, page: number, t
   return { messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'interactive', interactive: { type: 'button', body: { text }, action: { buttons } } }
 }
 
+/** Só o "Ver mais k/n" das opções (no meio da compra não oferece outras categorias). */
+export function moreOptionsPayload(to: string, label: string, page: number, total: number, remaining: number) {
+  return {
+    messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'interactive',
+    interactive: {
+      type: 'button',
+      body: { text: `Tem mais ${remaining} ${remaining === 1 ? 'opção' : 'opções'} de ${label.toLowerCase()}.` },
+      action: { buttons: [{ type: 'reply', reply: { id: `mais_${page + 1}`, title: `Ver mais ${page + 1}/${total}` } }] },
+    },
+  }
+}
+
 /** Um produto só (carrossel exige 2 cartões): foto, texto e botão com o nome do produto. */
 export function singlePayload(env: Env, to: string, p: CarouselProduct) {
   return {
@@ -132,6 +145,71 @@ const cardText = (p: CarouselProduct) =>
 
 export function imageUrl(env: Env, path: string): string {
   return `${env.SUPABASE_URL || SUPA_URL}/storage/v1/object/public/product-images/${path.split('/').map(encodeURIComponent).join('/')}`
+}
+
+// ---------------------------------------------------------------------
+// Opções com foto (ex.: o clube da caneca): o cliente vê o modelo de cada opção e o da escolhida.
+// ---------------------------------------------------------------------
+
+export function findProduct(products: CarouselProduct[], name: string): CarouselProduct | null {
+  const t = norm(name)
+  return t ? products.find(p => norm(p.name) === t) ?? null : null
+}
+
+/** Opções do produto que têm foto, na ordem cadastrada. */
+export function optionsWithPhoto(p: CarouselProduct): { value: string; path: string }[] {
+  const imgs = p.option_images ?? {}
+  return (p.option_values ?? []).filter(v => imgs[v]).map(v => ({ value: v, path: imgs[v] }))
+}
+
+/** Páginas de até 10 opções com foto, de tamanhos parecidos (14 clubes = 7 + 7). */
+export function optionPages(p: CarouselProduct) {
+  const items = optionsWithPhoto(p)
+  if (!items.length) return []
+  const n = Math.ceil(items.length / MAX_CARDS)
+  const size = Math.ceil(items.length / n)
+  const pages: { value: string; path: string }[][] = []
+  for (let i = 0; i < items.length; i += size) pages.push(items.slice(i, i + size))
+  return pages
+}
+
+/** Acha a opção pelo texto (nome exato, sem acento/maiúscula, ou o título do botão cortado em 20). */
+export function findOption(p: CarouselProduct, text: string): string | null {
+  const t = norm(text)
+  const values = p.option_values ?? []
+  const exact = values.find(v => norm(v) === t || norm(v.slice(0, BUTTON_MAX)) === t)
+  if (exact || !t) return exact ?? null
+  const start = values.filter(v => norm(v).startsWith(t)) // "Atletico" -> "Atlético-MG", se for só um
+  return start.length === 1 ? start[0] : null
+}
+
+/** Carrossel com a foto de cada opção; o botão do cartão é o nome da opção. */
+export function optionsCarouselPayload(env: Env, to: string, p: CarouselProduct, items: { value: string; path: string }[], page: number, total: number) {
+  const label = (p.option_label || 'opção').toLowerCase()
+  return {
+    messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'interactive',
+    interactive: {
+      type: 'carousel',
+      body: { text: `*${p.name}*${total > 1 ? ` (${page}/${total})` : ''}\nPasse para o lado e toque no ${label} que você quer.` },
+      action: {
+        cards: items.map((o, i) => ({
+          card_index: i,
+          type: 'cta_url',
+          header: { type: 'image', image: { link: imageUrl(env, o.path) } },
+          body: { text: `*${o.value}*`.slice(0, 160) },
+          action: { buttons: [{ type: 'quick_reply', quick_reply: { id: `opcao_${i}`, title: o.value.slice(0, BUTTON_MAX) } }] },
+        })),
+      },
+    },
+  }
+}
+
+/** Foto da opção escolhida, para o cliente conferir o modelo. */
+export function optionPhotoPayload(env: Env, to: string, p: CarouselProduct, value: string, path: string) {
+  return {
+    messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'image',
+    image: { link: imageUrl(env, path), caption: `${p.name}: *${value}*`.slice(0, 1024) },
+  }
 }
 
 /**
