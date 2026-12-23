@@ -22,7 +22,7 @@ alter table public.whatsapp_settings
 {saudacao}, tudo bem?
 Gostaria de olhar a caneca de qual clube?
 Lembrando que nossa caneca é personalizada com o seu nome.
-Levando 2 canecas, a entrega é grátis na Grande BH!'
+Não cobramos taxa de entrega em Belo Horizonte a partir de R$ 150.'
     check (length(trim(followup_message)) between 1 and 1000),
   add column followup_start_hour int not null default 8 check (followup_start_hour between 0 and 23),
   add column followup_end_hour int not null default 21 check (followup_end_hour between 1 and 24),
