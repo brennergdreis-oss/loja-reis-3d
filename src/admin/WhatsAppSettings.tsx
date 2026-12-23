@@ -12,6 +12,7 @@ interface Settings {
   verify_token: string; display_phone: string | null; verified_name: string | null; anthropic_api_key: string | null; ai_model: string
   bot_enabled: boolean; bot_instructions: string | null; handoff_message: string; last_webhook_at: string | null; last_error: string | null
   notify_customers: boolean; notify_stock: boolean; owner_phone: string | null; templates: Record<string, string>; templates_checked_at: string | null
+  followup_enabled: boolean; followup_minutes: number; followup_message: string; followup_start_hour: number; followup_end_hour: number
 }
 interface Step { step: string; ok: boolean; detail?: string }
 
@@ -31,6 +32,8 @@ const TEMPLATE_STATUS: Record<string, string> = {
 }
 const toWaPhone = (v: string) => { const d = onlyDigits(v); return /^55\d{10,11}$/.test(d) ? d : /^\d{10,11}$/.test(d) ? `55${d}` : null }
 
+const FOLLOWUP_DELAYS = [[30, '30 minutos'], [60, '1 hora'], [120, '2 horas'], [180, '3 horas'], [360, '6 horas'], [720, '12 horas']] as const
+
 const INSTR_TEMPLATE = `Prazo de produção:
 Entrega / retirada:
 Frete:
@@ -44,7 +47,8 @@ export default function WhatsAppSettings() {
   const toast = useToast()
   const [s, setS] = useState<Settings | null>(null)
   const [f, setF] = useState({ phone_number_id: '', waba_id: '', app_id: '', ai_model: 'claude-haiku-5-5', bot_enabled: true, bot_instructions: '', handoff_message: '',
-    notify_customers: false, notify_stock: false, owner_phone: '' })
+    notify_customers: false, notify_stock: false, owner_phone: '',
+    followup_enabled: false, followup_minutes: 60, followup_message: '', followup_start_hour: 8, followup_end_hour: 21 })
   const [notices, setNotices] = useState<WaNotice[]>([])
   const [tplBusy, setTplBusy] = useState(false)
   const [secrets, setSecrets] = useState({ access_token: '', app_secret: '', anthropic_api_key: '' })
@@ -59,7 +63,9 @@ export default function WhatsAppSettings() {
     setS(d)
     setF({ phone_number_id: d.phone_number_id ?? '', waba_id: d.waba_id ?? '', app_id: d.app_id ?? '', ai_model: d.ai_model,
       bot_enabled: d.bot_enabled, bot_instructions: d.bot_instructions ?? INSTR_TEMPLATE, handoff_message: d.handoff_message,
-      notify_customers: d.notify_customers, notify_stock: d.notify_stock, owner_phone: d.owner_phone ? formatWa(d.owner_phone) : '' })
+      notify_customers: d.notify_customers, notify_stock: d.notify_stock, owner_phone: d.owner_phone ? formatWa(d.owner_phone) : '',
+      followup_enabled: d.followup_enabled, followup_minutes: d.followup_minutes, followup_message: d.followup_message,
+      followup_start_hour: d.followup_start_hour, followup_end_hour: d.followup_end_hour })
     const n = await supabase.from('wa_notifications').select(NOTICE_SELECT).order('created_at', { ascending: false }).limit(15)
     if (!n.error) setNotices(n.data as WaNotice[])
   }
@@ -85,11 +91,15 @@ export default function WhatsAppSettings() {
     const owner = f.owner_phone.trim() ? toWaPhone(f.owner_phone) : null
     if (f.owner_phone.trim() && !owner) return toast('Número para os lembretes inválido. Use DDD + número, ex.: (31) 9XXXX-XXXX.', 'error')
     if (f.notify_stock && !owner) return toast('Informe o seu número para receber o lembrete de filamento.', 'error')
+    if (!f.followup_message.trim()) return toast('Escreva a mensagem para retomar a conversa.', 'error')
+    if (f.followup_start_hour >= f.followup_end_hour) return toast('No horário para retomar a conversa, o início precisa ser antes do fim.', 'error')
     setBusy(true); setSteps(null)
     const row: Record<string, unknown> = {
       notify_customers: f.notify_customers, notify_stock: f.notify_stock, owner_phone: owner,
       phone_number_id: onlyDigits(f.phone_number_id) || null, waba_id: onlyDigits(f.waba_id) || null, app_id: onlyDigits(f.app_id) || null,
       ai_model: f.ai_model, bot_enabled: f.bot_enabled, bot_instructions: f.bot_instructions.trim() || null,
+      followup_enabled: f.followup_enabled, followup_minutes: f.followup_minutes, followup_message: f.followup_message.trim(),
+      followup_start_hour: f.followup_start_hour, followup_end_hour: f.followup_end_hour,
       handoff_message: f.handoff_message.trim() || 'Vou chamar o Brenner para continuar seu atendimento.',
     }
     for (const [k, v] of Object.entries(secrets)) if (v.trim()) row[k] = v.trim()
@@ -161,8 +171,25 @@ export default function WhatsAppSettings() {
           <input value={f.handoff_message} onChange={e => setF({ ...f, handoff_message: e.target.value })} /></label>
       </fieldset>
 
+      <fieldset className="panel"><legend>Retomar cliente sem resposta</legend>
+        <label className="check"><input type="checkbox" checked={f.followup_enabled} onChange={e => setF({ ...f, followup_enabled: e.target.checked })} /> Mandar uma mensagem quando o cliente parar de responder o robô (só DDD 31 que veio de anúncio pago)</label>
+        <div className="form-grid">
+          <label>Enviar depois de<select value={f.followup_minutes} onChange={e => setF({ ...f, followup_minutes: Number(e.target.value) })}>
+            {!FOLLOWUP_DELAYS.some(([m]) => m === f.followup_minutes) && <option value={f.followup_minutes}>{f.followup_minutes} minutos</option>}
+            {FOLLOWUP_DELAYS.map(([m, label]) => <option key={m} value={m}>{label}</option>)}</select></label>
+          <label>Só a partir das<select value={f.followup_start_hour} onChange={e => setF({ ...f, followup_start_hour: Number(e.target.value) })}>
+            {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h}h</option>)}</select></label>
+          <label>Até as<select value={f.followup_end_hour} onChange={e => setF({ ...f, followup_end_hour: Number(e.target.value) })}>
+            {Array.from({ length: 24 }, (_, i) => i + 1).map(h => <option key={h} value={h}>{h}h</option>)}</select></label>
+        </div>
+        <label>Mensagem
+          <span className="muted small" style={{ fontWeight: 400 }}>Escreva {'{nome}'} onde quiser o primeiro nome do cliente e {'{saudacao}'} para Bom dia, Boa tarde ou Boa noite, conforme o horário.</span>
+          <textarea rows={6} maxLength={1000} value={f.followup_message} onChange={e => setF({ ...f, followup_message: e.target.value })} /></label>
+        <p className="muted small">Vai no máximo uma vez a cada 24 horas por cliente. Não vai para conversa que você assumiu ou encerrou, para quem já fez pedido nos últimos 7 dias, nem para quem se despediu. Fora do horário, espera a abertura, desde que não tenham passado 24h da última mensagem do cliente (limite do WhatsApp).</p>
+      </fieldset>
+
       <fieldset className="panel"><legend>Avisos automáticos</legend>
-        <p className="muted small">Mensagens enviadas pelo número do robô. Fora da conversa das últimas 24h, o WhatsApp só entrega com modelo aprovado pela Meta (cada aviso assim custa alguns centavos, cobrados pela Meta no cartão da conta). Se a pessoa falou com a loja nas últimas 24h, vai como mensagem comum, de graça.</p>
+        <p className="muted small">Mensagens enviadas pelo número do robô. Fora da conversa das últimas 24h, o WhatsApp só entrega com modelo aprovado pela Meta (cada aviso assim custa alguns centavos, cobrados pela Meta no cartão da conta). Se a pessoa falou com a loja nas últimas 24h, vai como mensagem comum, sem precisar de modelo.</p>
         <label className="check"><input type="checkbox" checked={f.notify_customers} onChange={e => setF({ ...f, notify_customers: e.target.checked })} /> Avisar o cliente quando o pedido entrar em produção, ficar pronto e sair para entrega</label>
         <p className="muted small" style={{ marginTop: 0 }}>Só para clientes com WhatsApp no cadastro e que aceitaram receber mensagens (dá para desligar em cada pedido). Pedidos do Mercado Livre e da Shopee não recebem.</p>
         <label className="check"><input type="checkbox" checked={f.notify_stock} onChange={e => setF({ ...f, notify_stock: e.target.checked })} /> Me lembrar no WhatsApp quando um filamento ficar abaixo do mínimo</label>
