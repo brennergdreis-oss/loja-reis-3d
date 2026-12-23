@@ -6,7 +6,7 @@ import { fmtCep, shipDays, shipLabel, type ShipOption } from '../lib/cart'
 import { useToast } from '../components/Toast'
 
 interface Settings {
-  enabled: boolean; me_token: string | null; sandbox: boolean; origin_cep: string | null
+  enabled: boolean; nearby_enabled: boolean; me_token: string | null; sandbox: boolean; origin_cep: string | null
   default_weight_g: number; packaging_g: number; default_length_cm: number; default_width_cm: number; default_height_cm: number
   free_min: number | null; free_states: string[]; local_free_min: number | null; local_cep_from: string; local_cep_to: string; local_label: string
   declare_value: boolean; extra_days: number; extra_fee: number; pickup_enabled: boolean; pickup_label: string
@@ -23,7 +23,7 @@ export default function ShippingSettings() {
   const toast = useToast()
   const [s, setS] = useState<Settings | null>(null)
   const [f, setF] = useState<Record<string, string>>({})
-  const [flags, setFlags] = useState({ enabled: false, sandbox: false, declare_value: true, pickup_enabled: true })
+  const [flags, setFlags] = useState({ enabled: false, sandbox: false, declare_value: true, pickup_enabled: true, nearby_enabled: true })
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [testCep, setTestCep] = useState('')
@@ -39,7 +39,7 @@ export default function ShippingSettings() {
       free_states: d.free_states.join(', '), local_cep_from: fmtCep(d.local_cep_from), local_cep_to: fmtCep(d.local_cep_to), local_label: d.local_label }
     for (const [k] of NUM) form[k] = String(d[k]).replace('.', ',')
     setF(form)
-    setFlags({ enabled: d.enabled, sandbox: d.sandbox, declare_value: d.declare_value, pickup_enabled: d.pickup_enabled })
+    setFlags({ enabled: d.enabled, sandbox: d.sandbox, declare_value: d.declare_value, pickup_enabled: d.pickup_enabled, nearby_enabled: d.nearby_enabled })
   }
   useEffect(() => { load() }, [])
 
@@ -119,6 +119,7 @@ export default function ShippingSettings() {
       <div className="form-grid">
         {check('enabled', 'Mostrar o cálculo de frete no carrinho')}
         {check('pickup_enabled', 'Oferecer retirada grátis')}
+        {check('nearby_enabled', 'Contagem, Betim e cidades próximas: motoboy com valor a combinar')}
         {check('declare_value', 'Declarar o valor dos produtos (seguro)')}
         {check('sandbox', 'Token do ambiente de testes (sandbox)')}
       </div>

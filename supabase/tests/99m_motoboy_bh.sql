@@ -31,7 +31,7 @@ create temp table r1 as select wa_bot_order_pix('eeeeeeee-0000-0000-0000-0000000
 reset role;
 select (r->>'pedido')::int as n from r1 \gset
 select pg_temp.ok((select (r->>'ok')::boolean and (r->>'pix_valor')::numeric = 14.90 from r1), 'PIX só com os produtos');
-select pg_temp.ok((select notes like '%motoboy em BH: valor a combinar%' from orders where number = :n), 'pedido marcado motoboy a combinar');
+select pg_temp.ok((select notes like '%motoboy: valor a combinar%' from orders where number = :n), 'pedido marcado motoboy a combinar');
 set role anon; select set_config('request.jwt.claim.sub','', false);
 select wa_bot_order_pix('eeeeeeee-0000-0000-0000-0000000000e1', format('{"nome_completo":"Eva Lima","cep":"30130010","endereco":"Rua A, 1, Centro, Belo Horizonte",
     "entrega":{"tipo":"a_combinar","descricao":"Motoboy em BH (valor a combinar)","valor":0},"itens":[{"nome":"Frete enfeite","quantidade":2,"escolha":"","observacao":""}],"corrigir_pedido":%s}', :n)::jsonb);
