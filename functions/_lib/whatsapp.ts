@@ -54,19 +54,19 @@ export async function sendDocument(token: string, phoneNumberId: string, to: str
   return data.messages[0].id
 }
 
-/** Envia uma foto: sobe o arquivo para a Meta e manda pelo id (a foto não precisa de link público). */
-export async function sendImage(token: string, phoneNumberId: string, to: string, photo: Blob, caption: string): Promise<string> {
+/** Sobe um arquivo para a Meta e o envia pelo id (assim o arquivo não precisa de link público). */
+async function sendMedia(token: string, phoneNumberId: string, to: string, type: 'image' | 'audio', file: Blob, filename: string, extra: Record<string, unknown>): Promise<string> {
   const form = new FormData()
   form.append('messaging_product', 'whatsapp')
-  form.append('type', 'image/jpeg')
-  form.append('file', new Blob([photo], { type: 'image/jpeg' }), 'foto.jpg')
+  form.append('type', file.type)
+  form.append('file', file, filename)
   const up = await fetch(`${GRAPH_FB}/${phoneNumberId}/media`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form })
   const media = await up.json() as { id?: string; error?: { message?: string } }
-  if (!up.ok || !media.id) throw new HttpError(502, `WhatsApp (envio da foto): ${media.error?.message ?? up.status}`)
+  if (!up.ok || !media.id) throw new HttpError(502, `WhatsApp (envio ${type === 'audio' ? 'do áudio' : 'da foto'}): ${media.error?.message ?? up.status}`)
   const r = await fetch(`${GRAPH_FB}/${phoneNumberId}/messages`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'image', image: { id: media.id, ...(caption ? { caption } : {}) } }),
+    body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to, type, [type]: { id: media.id, ...extra } }),
   })
   const data = await r.json() as { messages?: { id: string }[]; error?: { message?: string; error_data?: { details?: string } } }
   if (!r.ok || data.error || !data.messages?.[0]) {
@@ -74,6 +74,16 @@ export async function sendImage(token: string, phoneNumberId: string, to: string
   }
   return data.messages[0].id
 }
+
+/** Envia uma foto, com legenda opcional. Devolve o id da mensagem (wamid). */
+export const sendImage = (token: string, phoneNumberId: string, to: string, photo: Blob, caption: string) =>
+  sendMedia(token, phoneNumberId, to, 'image', new Blob([photo], { type: 'image/jpeg' }), 'foto.jpg', caption ? { caption } : {})
+
+/** Envia um áudio. OGG/Opus mono chega como mensagem de voz; M4A chega como arquivo de áudio comum. */
+export const sendAudio = (token: string, phoneNumberId: string, to: string, audio: Blob, ext: 'ogg' | 'm4a') =>
+  ext === 'ogg'
+    ? sendMedia(token, phoneNumberId, to, 'audio', new Blob([audio], { type: 'audio/ogg; codecs=opus' }), 'audio.ogg', { voice: true })
+    : sendMedia(token, phoneNumberId, to, 'audio', new Blob([audio], { type: 'audio/mp4' }), 'audio.m4a', {})
 
 /** Baixa um arquivo que o cliente mandou, pelo ID recebido no webhook. */
 export async function downloadMedia(token: string, mediaId: string, maxBytes: number): Promise<{ file: ArrayBuffer; mime: string }> {

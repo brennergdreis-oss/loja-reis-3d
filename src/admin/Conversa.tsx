@@ -4,6 +4,7 @@ import { supabase, friendlyError } from '../lib/supabase'
 import { CAPTION_MAX, CONV_SELECT, SOURCES, STAGES, convName, formatWa, mediaLinks, sendPhoto, waCall, windowOpen, type WaConversation, type WaMessage, type WaSource, type WaStage } from '../lib/whatsapp'
 import { fmtDateTime } from '../lib/labels'
 import { useToast } from '../components/Toast'
+import { AudioRecorder } from './AudioRecorder'
 import { ConversaPedido, type ConvOrder } from './ConversaPedido'
 
 const STATUS_ICON: Record<string, string> = { enviada: '✓', entregue: '✓✓', lida: '✓✓ lida', falhou: '⚠ falhou' }
@@ -21,6 +22,7 @@ export default function Conversa() {
   const [links, setLinks] = useState<Record<string, string>>({}) // fotos e áudios guardados: caminho -> link temporário
   const [audioErrors, setAudioErrors] = useState<Record<string, string>>({}) // áudio que não deu para baixar: mensagem -> motivo
   const audioAsked = useRef(new Set<string>())
+  const [recording, setRecording] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
@@ -86,7 +88,7 @@ export default function Conversa() {
 
   function audioBubble(m: WaMessage) {
     const src = m.media_path && links[m.media_path]
-    if (src) return <audio className="bubble-audio" controls preload="metadata" src={src} aria-label="Áudio do cliente" />
+    if (src) return <audio className="bubble-audio" controls preload="metadata" src={src} aria-label={m.direction === 'in' ? 'Áudio do cliente' : 'Áudio enviado'} />
     if (audioErrors[m.id]) return <>
       <div className="bubble-text">[áudio]</div>
       <div className="bubble-error">Não consegui carregar o áudio. {audioErrors[m.id]} <button type="button" className="link" onClick={() => fetchAudio(m.id)}>Tentar de novo</button></div>
@@ -193,7 +195,9 @@ export default function Conversa() {
             ))}
             <div ref={endRef} />
           </div>
-          {open ? (
+          {recording ? (
+            <AudioRecorder key={c.id} conversationId={c.id} onClose={() => setRecording(false)} onSent={() => load()} />
+          ) : open ? (
             <form className="chat-compose" onSubmit={send}>
               {photos.length > 0 && <div className="chat-photos">
                 {photos.map(p => (
@@ -204,6 +208,7 @@ export default function Conversa() {
               <input ref={fileRef} type="file" accept="image/*" multiple hidden aria-label="Escolher fotos"
                 onChange={e => { addPhotos([...(e.target.files ?? [])]); e.target.value = '' }} />
               <button type="button" className="btn btn-outline" disabled={busy} onClick={() => fileRef.current?.click()} title="Escolher fotos (ou cole com Ctrl+V na mensagem)">📷 Foto</button>
+              <button type="button" className="btn btn-outline" disabled={busy || photos.length > 0} onClick={() => setRecording(true)} title={photos.length ? 'Envie as fotos antes de gravar' : 'Gravar um áudio para o cliente'}>🎤 Áudio</button>
               <textarea rows={2} placeholder={photos.length ? 'Legenda (opcional)...' : 'Escreva sua resposta...'} value={text} readOnly={busy} onChange={e => setText(e.target.value)} onPaste={onPaste}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(e) } }} />
               <button className="btn btn-primary" disabled={busy || (!text.trim() && !photos.length)}>{busy ? 'Enviando...' : 'Enviar'}</button>

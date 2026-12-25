@@ -1,18 +1,23 @@
 import { adminClient, json, HttpError, type Env } from '../../_lib/supa'
-import { sendImage, sendText } from '../../_lib/whatsapp'
+import { sendAudio, sendImage, sendText } from '../../_lib/whatsapp'
 
 interface Conv { id: string; wa_id: string; last_customer_at: string | null; stage: string }
 
 // POST /api/whatsapp/send { conversation_id, text?, media_path? } — o Brenner responde pelo Gestor (assume a conversa).
-// media_path = foto JPG já guardada no bucket privado "atendimento", na pasta da conversa; o texto vira a legenda.
+// media_path = arquivo já guardado no bucket privado "atendimento", na pasta da conversa:
+// foto JPG (o texto vira a legenda) ou áudio gravado no Gestor, OGG ou M4A (vai sem texto).
 export const onRequestPost: PagesFunction<Env> = async ({ env, request }) => {
   try {
     const db = adminClient(env, request)
     const body = await request.json() as { conversation_id?: string; text?: string; media_path?: string }
     const text = (body.text ?? '').trim()
-    const photo = body.media_path ?? ''
-    if (!body.conversation_id || (!text && !photo)) throw new HttpError(400, 'Escreva a mensagem ou escolha uma foto.')
-    if (photo && !(photo.startsWith(`${body.conversation_id}/`) && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/.test(photo))) throw new HttpError(400, 'Foto inválida.')
+    const path = body.media_path ?? ''
+    if (!body.conversation_id || (!text && !path)) throw new HttpError(400, 'Escreva a mensagem, escolha uma foto ou grave um áudio.')
+    const ext = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|ogg|m4a)$/.exec(path)?.[1] as 'jpg' | 'ogg' | 'm4a' | undefined
+    if (path && !(ext && path.startsWith(`${body.conversation_id}/`))) throw new HttpError(400, 'Arquivo inválido.')
+    const photo = ext === 'jpg'
+    const audio = ext === 'ogg' || ext === 'm4a'
+    if (audio && text) throw new HttpError(400, 'O áudio vai sem texto. Envie o texto em outra mensagem.')
     if (photo && text.length > 1024) throw new HttpError(400, 'A legenda da foto passa de 1024 letras.')
     const rows = await db.req('whatsapp_settings?id=eq.1&select=access_token,phone_number_id') as { access_token: string | null; phone_number_id: string | null }[]
     const s = rows[0]
@@ -25,10 +30,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ env, request }) => {
       throw new HttpError(400, 'Passaram mais de 24h desde a última mensagem do cliente. Pela regra do WhatsApp, só dá para responder quando ele mandar mensagem de novo.')
     }
     const wamid = photo
-      ? await sendImage(s.access_token, s.phone_number_id, c.wa_id, await db.download('atendimento', photo), text)
+      ? await sendImage(s.access_token, s.phone_number_id, c.wa_id, await db.download('atendimento', path), text)
+      : audio
+      ? await sendAudio(s.access_token, s.phone_number_id, c.wa_id, await db.download('atendimento', path), ext)
       : await sendText(s.access_token, s.phone_number_id, c.wa_id, text)
-    const saved = photo ? `[foto] ${text}`.trim() : text // mesmo formato das fotos recebidas; o robô também lê
-    await db.req('wa_messages', { method: 'POST', body: JSON.stringify({ conversation_id: c.id, direction: 'out', author: 'humano', wa_message_id: wamid, body: saved, status: 'enviada', ...(photo ? { type: 'image', media_path: photo } : {}) }) })
+    const saved = photo ? `[foto] ${text}`.trim() : audio ? '[áudio]' : text // mesmo formato das fotos e áudios recebidos; o robô também lê
+    await db.req('wa_messages', { method: 'POST', body: JSON.stringify({ conversation_id: c.id, direction: 'out', author: 'humano', wa_message_id: wamid, body: saved, status: 'enviada', ...(path ? { type: photo ? 'image' : 'audio', media_path: path } : {}) }) })
     await db.req(`wa_conversations?id=eq.${c.id}`, { method: 'PATCH', body: JSON.stringify({
       mode: 'humano', needs_human: false, unread: 0, last_message_at: new Date().toISOString(), last_preview: `Você: ${saved}`.slice(0, 140),
       ...(c.stage === 'novo' ? { stage: 'em_atendimento' } : {}) }) })

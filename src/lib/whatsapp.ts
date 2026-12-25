@@ -1,3 +1,4 @@
+import type { VoiceClip } from './audio'
 import { compressImage } from './images'
 import { friendlyError, supabase } from './supabase'
 
@@ -68,8 +69,15 @@ export async function sendPhoto(conversationId: string, file: File, caption: str
   let blob: Blob
   try { blob = await compressImage(file) }
   catch { throw new Error(`Não consegui abrir "${file.name}". Use uma foto JPG, PNG ou WebP.`) }
-  const path = `${conversationId}/${crypto.randomUUID()}.jpg`
-  const up = await supabase.storage.from(CHAT_BUCKET).upload(path, blob, { contentType: 'image/jpeg' })
+  await sendFile(conversationId, blob, 'jpg', caption)
+}
+
+/** Envia ao cliente um áudio gravado no Gestor. */
+export const sendVoice = (conversationId: string, clip: VoiceClip) => sendFile(conversationId, clip.blob, clip.ext, '')
+
+async function sendFile(conversationId: string, blob: Blob, ext: string, caption: string) {
+  const path = `${conversationId}/${crypto.randomUUID()}.${ext}`
+  const up = await supabase.storage.from(CHAT_BUCKET).upload(path, blob, { contentType: blob.type })
   if (up.error) throw new Error(friendlyError(up.error))
   try { await waCall('send', { conversation_id: conversationId, text: caption, media_path: path }) }
   catch (e) { await supabase.storage.from(CHAT_BUCKET).remove([path]); throw e }

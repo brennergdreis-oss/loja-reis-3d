@@ -24,7 +24,7 @@ export function adminClient(env: Env, request: Request) {
   /** Baixa um arquivo do Storage com o login do administrador (vale para bucket privado). */
   async function download(bucket: string, path: string): Promise<Blob> {
     const r = await fetch(`${base}/storage/v1/object/authenticated/${bucket}/${path}`, { headers: { apikey: key, Authorization: auth } })
-    if (!r.ok) throw new HttpError(r.status === 401 ? 401 : 400, 'Não consegui ler a foto enviada. Tente de novo.')
+    if (!r.ok) throw new HttpError(r.status === 401 ? 401 : 400, 'Não consegui ler o arquivo enviado. Tente de novo.')
     return r.blob()
   }
   /** Guarda um arquivo no Storage com o login do administrador. Se já existir nesse caminho, mantém o que está lá. */
