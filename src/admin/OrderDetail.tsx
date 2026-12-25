@@ -29,25 +29,29 @@ export default function OrderDetail() {
   const [dialog, setDialog] = useState<null | 'payment' | 'mark_paid' | 'pix'>(null)
   // conversa do WhatsApp quando o pedido foi lançado pelo robô
   const [botConv, setBotConv] = useState<string | null>(null)
-  // pedido feito no site (finalizar compra)
+  // conversa em que o pedido foi fechado pelo Atendimento
+  const [manualConv, setManualConv] = useState<string | null>(null)
+  // cobrança do pedido (site, robô ou Atendimento)
   const [site, setSite] = useState<SiteOrder | null>(null)
   const [busy, setBusy] = useState(false)
   const [loads, setLoads] = useState(0)
 
   async function load() {
-    const [a, b, c, d, w, so] = await Promise.all([
+    const [a, b, c, d, w, so, mo] = await Promise.all([
       supabase.from('orders_v').select('*').eq('id', id!).maybeSingle(),
       supabase.from('order_items').select('*').eq('order_id', id!).order('position'),
       supabase.from('payments').select('*').eq('order_id', id!).order('paid_on').order('created_at'),
       supabase.from('order_events').select('*').eq('order_id', id!).order('created_at', { ascending: false }),
       supabase.from('wa_bot_orders').select('conversation_id').eq('order_id', id!).maybeSingle(),
       supabase.from('site_orders').select('token, pay_method, mp_status, mp_link').eq('order_id', id!).maybeSingle(),
+      supabase.from('wa_manual_orders').select('conversation_id').eq('order_id', id!).maybeSingle(),
     ])
     const err = a.error ?? b.error ?? c.error ?? d.error
     if (err) return toast(friendlyError(err), 'error')
     if (!a.data) { toast('Pedido não encontrado.', 'error'); nav('/gestor/pedidos'); return }
     const ord = a.data as OrderV
     setBotConv(w.error || !w.data ? null : (w.data as { conversation_id: string }).conversation_id)
+    setManualConv(mo.error || !mo.data ? null : (mo.data as { conversation_id: string }).conversation_id)
     setSite(so.error || !so.data ? null : so.data as SiteOrder)
     setO(ord); setLoads(n => n + 1); setItems(b.data as OrderItem[]); setPayments(c.data as Payment[]); setEvents(d.data as OrderEvent[])
     const cu = await supabase.from('customers').select('*').eq('id', ord.customer_id).single()
@@ -140,11 +144,14 @@ export default function OrderDetail() {
           </div>)
         return (
           <p className={unpaid ? 'panel warn small' : 'muted small'}>
-            {botConv ? '🤖 Pedido do robô' : '🛒 Pedido feito no site'} · {site.pay_method === 'pix' ? 'PIX direto' : 'Mercado Pago'}
+            {botConv ? '🤖 Pedido do robô' : manualConv ? '💬 Pedido fechado no Atendimento' : '🛒 Pedido feito no site'} · {site.pay_method === 'pix' ? 'PIX direto' : 'Mercado Pago'}
             {site.pay_method === 'mercadopago' && unpaid && <> · <strong>ainda não pago</strong>{site.mp_status ? ` (Mercado Pago: ${MP_STATUS[site.mp_status] ?? site.mp_status})` : ' (cliente ainda não pagou)'}. O pagamento entra sozinho quando o Mercado Pago aprovar.</>}
             {' · '}<a href={page} target="_blank" rel="noopener">página do cliente</a>
           </p>)
       })()}
+      {manualConv && (
+        <p className="muted small">💬 Fechado no Atendimento · <Link to={`/gestor/atendimento/${manualConv}`}>ver conversa</Link></p>
+      )}
       {botConv && (site || !(Number(o.paid) === 0 && balance > 0)) && (
         <p className="muted small">🤖 Pedido feito pelo robô do WhatsApp · <Link to={`/gestor/atendimento/${botConv}`}>ver conversa</Link></p>
       )}

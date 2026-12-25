@@ -257,6 +257,20 @@ code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; word-break: br
 .chat-photos img { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
 .chat-photos button { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 999px; background: #0f172a; color: #fff; font-size: 1rem; line-height: 1; cursor: pointer; }
 
+/* Aba Pedido da conversa */
+@media (min-width: 980px) { .chat-layout.with-order { grid-template-columns: minmax(0, 1fr) 400px; } .chat-layout.with-order .chat { position: sticky; top: 16px; } }
+.conv-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 14px; padding: 4px; background: #e2e8f0; border-radius: 12px; }
+.conv-tabs button { border: 0; border-radius: 9px; padding: 10px; background: transparent; color: #475569; font: inherit; font-weight: 700; cursor: pointer; }
+.conv-tabs button[aria-selected="true"] { background: var(--surface); color: var(--brand); box-shadow: var(--shadow); }
+.conv-order-item { border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 12px; }
+.conv-order-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.conv-order-pair.city { grid-template-columns: 1fr 72px; }
+.conv-order .ship-options { margin: 10px 0; }
+.conv-order-row { display: grid; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.conv-order-row:last-child { border-bottom: 0; }
+.conv-order-total { display: grid; gap: 2px; margin: 12px 0; }
+.conv-order-total span { color: var(--muted); font-size: .85rem; } .conv-order-total strong { font-size: 1.25rem; }
+
 /* Filamentos */
 .panel.warn { border-color: #fcd34d; background: var(--yellow-bg); }
 .buy-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }

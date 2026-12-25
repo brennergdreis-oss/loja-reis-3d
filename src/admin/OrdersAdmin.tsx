@@ -20,7 +20,9 @@ export default function OrdersAdmin() {
   const cat = params.get('categoria') ?? ''
   // pedidos lançados pelo robô do WhatsApp
   const [botOrders, setBotOrders] = useState<Set<string>>(new Set())
-  // pedidos feitos no site (forma de pagamento escolhida pelo cliente)
+  // pedidos fechados pelo Brenner dentro do Atendimento
+  const [manualOrders, setManualOrders] = useState<Set<string>>(new Set())
+  // pedidos com cobrança do site, do robô ou do Atendimento (forma de pagamento escolhida pelo cliente)
   const [siteOrders, setSiteOrders] = useState<Map<string, string>>(new Map())
 
   useEffect(() => {
@@ -30,6 +32,9 @@ export default function OrdersAdmin() {
     })
     supabase.from('wa_bot_orders').select('order_id').then(({ data, error }) => {
       if (!error) setBotOrders(new Set((data as { order_id: string }[]).map(x => x.order_id)))
+    })
+    supabase.from('wa_manual_orders').select('order_id').then(({ data, error }) => {
+      if (!error) setManualOrders(new Set((data as { order_id: string }[]).map(x => x.order_id)))
     })
     supabase.from('site_orders').select('order_id, pay_method').then(({ data, error }) => {
       if (!error) setSiteOrders(new Map((data as { order_id: string; pay_method: string }[]).map(x => [x.order_id, x.pay_method])))
@@ -107,8 +112,9 @@ export default function OrdersAdmin() {
                 <span className="tag tag-blue" style={{ cursor: 'default' }}>🤖 Robô do WhatsApp</span>
                 {!siteOrders.has(o.id) && Number(o.paid) === 0 && Number(o.balance) > 0 && <span className="tag tag-red" style={{ cursor: 'default' }}>PIX a conferir</span>}
               </div>}
+              {manualOrders.has(o.id) && <div className="row-tags"><span className="tag tag-blue" style={{ cursor: 'default' }}>💬 Atendimento</span></div>}
               {siteOrders.has(o.id) && <div className="row-tags">
-                {!botOrders.has(o.id) && <span className="tag tag-blue" style={{ cursor: 'default' }}>🛒 Site</span>}
+                {!botOrders.has(o.id) && !manualOrders.has(o.id) && <span className="tag tag-blue" style={{ cursor: 'default' }}>🛒 Site</span>}
                 <span className="tag tag-blue" style={{ cursor: 'default' }}>{siteOrders.get(o.id) === 'pix' ? 'PIX direto' : 'Mercado Pago'}</span>
                 {Number(o.paid) === 0 && Number(o.balance) > 0 && <span className="tag tag-red" style={{ cursor: 'default' }}>{siteOrders.get(o.id) === 'pix' ? 'PIX a conferir' : 'Aguardando pagamento'}</span>}
               </div>}
