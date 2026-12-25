@@ -14,7 +14,7 @@ export function ItemsEditor({ items, products, onChange }: { items: ItemDraft[];
   return (
     <div className="items">
       {items.map((it, idx) => (
-        <div key={idx} className="item-row">
+        <div key={idx} className={`item-row${products.find(x => x.id === it.product_id)?.option_values?.length ? ' with-option' : ''}`}>
           <label className="item-product">Produto
             <select value={it.product_id} onChange={e => {
               const p = products.find(x => x.id === e.target.value)
@@ -31,7 +31,7 @@ export function ItemsEditor({ items, products, onChange }: { items: ItemDraft[];
             if (!p || !opts.length) return null
             const prefix = `${p.option_label || 'Opção'}: `
             const current = it.description.startsWith(prefix) ? it.description.slice(prefix.length) : ''
-            return <label className="item-desc">{p.option_label || 'Opção'}
+            return <label className="item-desc item-option">{p.option_label || 'Opção'}
               <select value={opts.includes(current) ? current : ''} onChange={e => set(idx, { description: e.target.value ? prefix + e.target.value : '' })}>
                 <option value="">Escolha...</option>
                 {opts.map(o => <option key={o} value={o}>{o}</option>)}
