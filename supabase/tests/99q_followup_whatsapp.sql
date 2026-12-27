@@ -3,6 +3,8 @@
 create or replace function pg_temp.ok(cond boolean, msg text) returns void language plpgsql as $$
 begin if not coalesce(cond,false) then raise exception 'FALHOU: %', msg; end if; raise notice 'ok - %', msg; end $$;
 
+select pg_temp.ok((select bool_and(audience = 'todos') and count(*) = 3 from wa_followup_steps), 'as três mensagens vão para todos');
+
 create table public._wa_calls (url text, body jsonb);
 create table public._wa_mode (fail boolean); insert into public._wa_mode values (false);
 create or replace function public.wa_http_post(p_url text, p_token text, p_body text, out status integer, out content text)
@@ -31,9 +33,9 @@ end $$;
 
 create temp table a as select pg_temp.conv('5531900000001', 'Ana Souza', 70) id;
 select pg_temp.ok(wa_followup_run() is null, 'desligado não envia');
-update whatsapp_settings set followup_enabled = true;
+update wa_followup_steps set enabled = true, audience = 'anuncio_31' where step = 1;
 select pg_temp.ok(wa_followup_run() is null, 'conversa parada antes de ligar não recebe');
-update whatsapp_settings set followup_since = now() - interval '3 days';
+update wa_followup_steps set enabled_since = now() - interval '3 days' where step = 1;
 
 update whatsapp_settings set followup_start_hour = case when h >= 12 then 0 else 13 end, followup_end_hour = case when h >= 12 then 1 else 14 end
   from (select extract(hour from now() at time zone 'America/Sao_Paulo') h) x;
@@ -92,7 +94,7 @@ do $$ begin
 end $$;
 reset role;
 set role authenticated; select set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111', false);
-update whatsapp_settings set followup_enabled = false; update whatsapp_settings set followup_enabled = true, followup_minutes = 120;
-select pg_temp.ok((select followup_minutes = 120 and followup_since >= now() - interval '1 minute' from whatsapp_settings), 'administrador liga e ajusta pelo Gestor');
+update wa_followup_steps set enabled = false where step = 1; update wa_followup_steps set enabled = true, minutes = 120 where step = 1;
+select pg_temp.ok((select minutes = 120 and enabled_since >= now() - interval '1 minute' from wa_followup_steps where step = 1), 'administrador liga e ajusta pelo Gestor');
 reset role;
 \echo TODOS_OS_TESTES_PASSARAM
