@@ -31,4 +31,5 @@ create temp table b as select pg_temp.conv('5521910000002', 'Rita', 61) id;
 select pg_temp.antes((select id from b), 'Ver mais 2/2', 63);
 select pg_temp.antes((select id from b), 'mensagem de outra semana', 7 * 24 * 60);
 select pg_temp.ok(wa_followup_run() = (select id from b) and pg_temp.saiu((select id from b)) not like '%Ficou alguma dúvida%', 'só a primeira mensagem e "Ver mais": texto geral');
+select pg_temp.ok(wa_followup_text('Oi, {nome}!', 'vagnerjds40', now()) = 'Oi!' and wa_followup_text('Oi, {nome}!', 'José Silva', now()) = 'Oi, José!', 'apelido com número fica sem nome');
 \echo TODOS_OS_TESTES_PASSARAM

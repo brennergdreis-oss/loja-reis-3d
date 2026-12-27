@@ -8,12 +8,12 @@ alter table public.wa_followup_steps add column message_active text check (lengt
 update public.wa_followup_steps set message_active =
   'Oi, {nome}! Ficou alguma dúvida ou tem algo em que eu possa ajudar? Se quiser continuar o seu pedido, é só me responder por aqui. 😊' where step = 1;
 
--- Primeiro nome mesmo com emoji na frente ("⚽ Wesley ⚽" -> Wesley)
+-- Primeira palavra só de letras: "⚽ Wesley ⚽" -> Wesley; "vagnerjds40" fica sem nome
 create or replace function public.wa_followup_text(p_template text, p_name text, p_at timestamptz)
 returns text language sql immutable set search_path = public as $$
   select btrim(case when n is not null then replace(t, '{nome}', n)
                    else regexp_replace(t, ',?\s*\{nome\}', '', 'g') end, E' \n')
-    from (select substring(coalesce(p_name, '') from '[[:alpha:]]{2,}') n,
+    from (select substring(coalesce(p_name, '') from '(?:^|\s)([[:alpha:]]{2,})(?:\s|$)') n,
                  replace(p_template, '{saudacao}', case when h between 5 and 11 then 'Bom dia'
                    when h between 12 and 17 then 'Boa tarde' else 'Boa noite' end) t
             from (select extract(hour from p_at at time zone 'America/Sao_Paulo')::int h) y) x
