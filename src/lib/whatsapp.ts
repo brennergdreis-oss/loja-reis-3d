@@ -94,14 +94,14 @@ export const CONV_SELECT = 'id,wa_id,profile_name,customer_id,stage,source,sourc
 // ---------------------------------------------------------------------
 // Avisos automáticos (cliente: produção/pronto/entrega; Brenner: filamento acabando)
 // ---------------------------------------------------------------------
-export type NoticeKind = 'pedido_em_producao' | 'pedido_pronto' | 'pedido_saiu_entrega' | 'filamento_acabando'
+export type NoticeKind = 'pedido_em_producao' | 'pedido_pronto' | 'pedido_saiu_entrega' | 'filamento_acabando' | 'pos_venda'
 export type NoticeStatus = 'pendente' | 'enviando' | 'enviada' | 'entregue' | 'lida' | 'falhou' | 'cancelada'
 export interface WaNotice {
   id: string; kind: NoticeKind; order_id: string | null; filament_id: string | null; status: NoticeStatus
   to_wa: string | null; body: string | null; via: 'texto' | 'modelo' | null; error: string | null; created_at: string; sent_at: string | null
 }
 export const NOTICE_KIND: Record<NoticeKind, string> = {
-  pedido_em_producao: 'Entrou em produção', pedido_pronto: 'Pedido pronto', pedido_saiu_entrega: 'Saiu para entrega', filamento_acabando: 'Filamento acabando',
+  pedido_em_producao: 'Entrou em produção', pedido_pronto: 'Pedido pronto', pedido_saiu_entrega: 'Saiu para entrega', filamento_acabando: 'Filamento acabando', pos_venda: 'Pós-venda',
 }
 export const NOTICE_STATUS: Record<NoticeStatus, { label: string; cls: string }> = {
   pendente: { label: 'Na fila', cls: 'st-gray' }, enviando: { label: 'Enviando', cls: 'st-yellow' }, enviada: { label: 'Enviada', cls: 'st-blue' },
@@ -109,6 +109,22 @@ export const NOTICE_STATUS: Record<NoticeStatus, { label: string; cls: string }>
   cancelada: { label: 'Cancelada', cls: 'st-gray' },
 }
 export const NOTICE_SELECT = 'id,kind,order_id,filament_id,status,to_wa,body,via,error,created_at,sent_at'
+
+/** Tenta de novo um aviso que falhou. O pós-venda é enviado pelo próprio banco, na hora. */
+export async function retryNotice(n: WaNotice): Promise<void> {
+  if (n.kind === 'pos_venda' && n.order_id) return sendPosVenda(n.order_id)
+  const { error } = await supabase.rpc('wa_notify_retry', { p_id: n.id })
+  if (error) throw new Error(friendlyError(error))
+  await notifyKick()
+}
+
+/** Pergunta ao cliente, agora, se o pedido chegou e veio certo. */
+export async function sendPosVenda(orderId: string): Promise<void> {
+  const { data, error } = await supabase.rpc('pos_venda_enviar', { p_order: orderId })
+  if (error) throw new Error(friendlyError(error))
+  const r = data as { ok: boolean; error: string | null }
+  if (!r.ok) throw new Error(`Pós-venda não enviado: ${r.error}`)
+}
 
 let running: Promise<void> | null = null
 /** Envia os avisos que estiverem na fila. Só chama o servidor quando há algo pendente. */

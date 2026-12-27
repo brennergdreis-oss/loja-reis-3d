@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase, friendlyError } from '../lib/supabase'
-import { waCall, formatWa, NOTICE_KIND, NOTICE_SELECT, NOTICE_STATUS, notifyKick, type WaNotice } from '../lib/whatsapp'
+import { waCall, formatWa, NOTICE_KIND, NOTICE_SELECT, NOTICE_STATUS, retryNotice, type WaNotice } from '../lib/whatsapp'
 import { fmtDateTime } from '../lib/labels'
 import { onlyDigits } from '../lib/format'
 import { useToast } from '../components/Toast'
@@ -26,6 +26,7 @@ const MODELS = [
 const TEMPLATE_LABEL: Record<string, string> = {
   pedido_em_producao: 'Cliente: pedido entrou em produção', pedido_pronto: 'Cliente: pedido pronto',
   pedido_saiu_entrega: 'Cliente: pedido saiu para entrega', lembrete_filamento: 'Você: filamento acabando',
+  pos_venda: 'Cliente: pós-venda (já recebeu? veio certo?)',
 }
 const TEMPLATE_STATUS: Record<string, string> = {
   APPROVED: '✅ aprovado', PENDING: '⏳ em análise pela Meta', IN_APPEAL: '⏳ em recurso', REJECTED: '❌ recusado',
@@ -86,9 +87,8 @@ export default function WhatsAppSettings() {
   }
 
   async function retry(n: WaNotice) {
-    const { error } = await supabase.rpc('wa_notify_retry', { p_id: n.id })
-    if (error) return toast(friendlyError(error), 'error')
-    await notifyKick(); load()
+    try { await retryNotice(n) } catch (e) { toast((e as Error).message, 'error') }
+    load()
   }
   useEffect(() => { load() }, [])
 

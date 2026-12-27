@@ -1,3 +1,4 @@
+import { POS_VENDA_BUTTONS } from './posVenda'
 import { GRAPH_FB, HttpError } from './supa'
 import { waGraph } from './whatsapp'
 
@@ -23,7 +24,14 @@ export const TEMPLATES = {
     body: 'Lembrete de estoque da Reis Impressão 3D: estes filamentos estão acabando: {{1}}. Registre a compra no Gestor quando chegar.',
     example: ['3D Lab PLA Branco (180 g); Multifila PETG Preto (90 g)'],
   },
-} as const
+  // Quem envia é o banco (pos_venda_send, migração 0039), com este mesmo texto e estes botões.
+  // Pergunta só sobre o pedido: falar de depoimento ou Instagram aqui faria a Meta cobrar como Marketing.
+  pos_venda: {
+    body: 'Olá, {{1}}! Aqui é da Reis Impressão 3D. Você já recebeu o seu pedido nº {{2}}? Veio tudo certinho, do jeito que você queria? Toque em uma das opções abaixo.',
+    example: ['Ana', '25'],
+    buttons: POS_VENDA_BUTTONS,
+  },
+} as const satisfies Record<string, { body: string; example: readonly string[]; buttons?: readonly string[] }>
 export type TemplateName = keyof typeof TEMPLATES
 export const LANG = 'pt_BR'
 
@@ -62,15 +70,18 @@ export async function fetchTemplateStatus(token: string, wabaId: string): Promis
 }
 
 /** Cria na Meta os modelos que ainda não existem (vão para aprovação). */
-export async function createMissingTemplates(token: string, wabaId: string, existing: Record<string, string>) {
+export async function createMissingTemplates(token: string, wabaId: string, existing: Record<string, string>, only?: string) {
   const created: string[] = []
   const errors: string[] = []
   for (const [name, t] of Object.entries(TEMPLATES)) {
-    if (existing[name]) continue
+    if (existing[name] || (only && name !== only)) continue
     try {
       await waGraph(token, `${wabaId}/message_templates`, 'POST', {
         name, language: LANG, category: 'UTILITY',
-        components: [{ type: 'BODY', text: t.body, example: { body_text: [t.example] } }],
+        components: [
+          { type: 'BODY', text: t.body, example: { body_text: [t.example] } },
+          ...('buttons' in t ? [{ type: 'BUTTONS', buttons: t.buttons.map(text => ({ type: 'QUICK_REPLY', text })) }] : []),
+        ],
       })
       created.push(name)
     } catch (e) { errors.push(`${name}: ${(e as Error).message}`) }

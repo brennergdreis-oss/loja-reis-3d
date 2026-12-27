@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase, friendlyError } from '../lib/supabase'
-import { NOTICE_KIND, NOTICE_SELECT, NOTICE_STATUS, notifyKick, type WaNotice } from '../lib/whatsapp'
+import { NOTICE_KIND, NOTICE_SELECT, NOTICE_STATUS, notifyKick, retryNotice, type WaNotice } from '../lib/whatsapp'
 import { fmtDateTime } from '../lib/labels'
 import { useToast } from '../components/Toast'
 
@@ -34,9 +34,8 @@ export function OrderNotices({ orderId, reloadKey }: { orderId: string; reloadKe
     setNotify(v); toast(v ? 'O cliente vai receber os avisos deste pedido.' : 'Avisos automáticos desligados para este pedido.')
   }
   async function retry(n: WaNotice) {
-    const { error } = await supabase.rpc('wa_notify_retry', { p_id: n.id })
-    if (error) return toast(friendlyError(error), 'error')
-    await notifyKick(); load()
+    try { await retryNotice(n) } catch (e) { toast((e as Error).message, 'error') }
+    load()
   }
 
   if (enabled === null || marketplace) return null

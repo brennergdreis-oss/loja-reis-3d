@@ -23,6 +23,7 @@ const NAV = [
   { to: '/gestor/clientes', label: 'Clientes' },
   { to: '/gestor/orcamentos', label: 'Orçamentos' },
   { to: '/gestor/entregas', label: 'Entregas' },
+  { to: '/gestor/depoimentos', label: 'Pós-venda' },
   { to: '/gestor/recebimentos', label: 'Recebimentos' },
   { to: '/gestor/caixa', label: 'Fluxo de caixa' },
   { to: '/gestor/fornecedores', label: 'Fornecedores' },
@@ -36,6 +37,7 @@ export default function AdminLayout() {
   const [lowFilaments, setLowFilaments] = useState(0)
   const [syncTick, setSyncTick] = useState(0)
   const [pendingPrints, setPendingPrints] = useState(0)
+  const [newReviews, setNewReviews] = useState(0)
   const location = useLocation()
   // lê o histórico das impressoras em segundo plano (no máximo a cada 15 min)
   useEffect(() => {
@@ -54,6 +56,8 @@ export default function AdminLayout() {
     if (!session || !isAdmin) return
     supabase.from('filaments_v').select('id', { count: 'exact', head: true }).eq('low', true)
       .then(({ count, error }) => { if (!error) setLowFilaments(count ?? 0) })
+    supabase.from('reviews').select('id', { count: 'exact', head: true }).eq('status', 'pendente')
+      .then(({ count, error }) => { if (!error) setNewReviews(count ?? 0) })
     supabase.from('print_job_lines').select('id, print_jobs!inner(id)', { count: 'exact', head: true })
       .is('filament_id', null).gt('grams', 0).eq('print_jobs.ignored', false).in('print_jobs.status', ['concluida', 'falhou'])
       .then(async ({ count, error }) => {
@@ -71,6 +75,7 @@ export default function AdminLayout() {
         <nav onClick={() => setOpen(false)}>
           {NAV.map(n => <NavLink key={n.to} to={n.to}>{n.label}
             {n.to === '/gestor/filamentos' && lowFilaments > 0 && <span className="nav-badge" title="Filamentos para comprar">{lowFilaments}</span>}
+            {n.to === '/gestor/depoimentos' && newReviews > 0 && <span className="nav-badge" title="Depoimentos para aprovar">{newReviews}</span>}
             {n.to === '/gestor/impressoras' && pendingPrints > 0 && <span className="nav-badge" title="Impressões para confirmar ou cores sem filamento escolhido">{pendingPrints}</span>}</NavLink>)}
         </nav>
         <div className="sidebar-footer">

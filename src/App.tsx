@@ -7,6 +7,7 @@ import CartPage from './store/CartPage'
 const CheckoutPage = lazy(() => import('./store/CheckoutPage'))
 const OrderPage = lazy(() => import('./store/OrderPage'))
 const MyOrdersPage = lazy(() => import('./store/MyOrdersPage'))
+const ReviewPage = lazy(() => import('./store/ReviewPage'))
 const HelpPage = lazy(() => import('./store/HelpPage'))
 import { CartProvider } from './lib/cart'
 const Login = lazy(() => import('./admin/Login'))
@@ -38,6 +39,7 @@ const Production = lazy(() => import('./admin/Production'))
 const Marketplaces = lazy(() => import('./admin/Marketplaces'))
 const MarketplaceReturn = lazy(() => import('./admin/MarketplaceReturn'))
 const WeeklyReport = lazy(() => import('./admin/WeeklyReport'))
+const ReviewsAdmin = lazy(() => import('./admin/ReviewsAdmin'))
 const MugRanking = lazy(() => import('./admin/MugRanking'))
 import { AuthProvider } from './lib/auth'
 import { ToastProvider } from './components/Toast'
@@ -61,6 +63,7 @@ export default function App() {
               <Route path="carrinho" element={<CartPage />} />
               <Route path="finalizar" element={<CheckoutPage />} />
               <Route path="pedido/:token" element={<OrderPage />} />
+              <Route path="depoimento/:token" element={<ReviewPage />} />
               <Route path="minhas-encomendas" element={<MyOrdersPage />} />
               <Route path="acompanhar" element={<MyOrdersPage />} />
               <Route path="ajuda" element={<Navigate to="/ajuda/duvidas" replace />} />
@@ -80,6 +83,7 @@ export default function App() {
               <Route path="orcamentos/:id" element={<QuoteDetail />} />
               <Route path="orcamentos/:id/editar" element={<QuoteForm />} />
               <Route path="entregas" element={<Deliveries />} />
+              <Route path="depoimentos" element={<ReviewsAdmin />} />
               <Route path="fornecedores" element={<SuppliersAdmin />} />
               <Route path="filamentos" element={<Filaments />} />
               <Route path="impressoras" element={<Printers />} />

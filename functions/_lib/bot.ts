@@ -5,6 +5,7 @@ import {
   findAdTarget, findOption, findProduct, loadCarouselProducts, menuPayload, moreButtonsPayload, moreOptionsPayload, optionPages,
   optionPhotoPayload, optionsCarouselPayload, optionsWithPhoto, sendPayload, singlePayload, type CarouselProduct,
 } from './carrossel'
+import { posVendaPrompt, posVendaReply, type PosVenda } from './posVenda'
 import type { Env } from './supa'
 
 interface Product {
@@ -25,6 +26,8 @@ interface BotContext {
   mercadopago?: boolean
   /** Último anúncio (clique para WhatsApp) deste atendimento; novo = a loja ainda não respondeu depois do clique. */
   anuncio?: { titulo: string | null; texto: string | null; novo: boolean } | null
+  /** A loja perguntou se o cliente recebeu o pedido (preenchido em runBotJob). */
+  pos_venda?: PosVenda | null
   history: { author: 'cliente' | 'robo' | 'humano'; body: string | null; at: string }[]
 }
 interface BotAnswer {
@@ -59,6 +62,7 @@ function alreadyChose(history: BotContext['history']): boolean {
 /** Igual a CART_MARKER em src/lib/cart.tsx (texto da mensagem do carrinho). */
 const CART_MARKER = 'Pedido feito no carrinho do site'
 
+const instagramOf = (ctx: BotContext) => ctx.store?.instagram ?? 'reis.impressao3d'
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
 /** Parte fixa do prompt (loja + catálogo). Fica igual entre mensagens para aproveitar o cache. */
@@ -280,6 +284,7 @@ export async function askClaude(ctx: BotContext, frete?: FreteFn, pedido?: Pedid
         { type: 'text', text: `Agora: ${now} (horário de Brasília). Nome do cliente no WhatsApp: ${ctx.profile_name || 'não informado'}.`
           + (ctx.com_fotos_opcoes?.length ? `\nProdutos com foto de cada opção: ${ctx.com_fotos_opcoes.join('; ')}.` : '')
           + adPrompt(ctx.anuncio, doAnuncio)
+          + posVendaPrompt(ctx.pos_venda ?? null, instagramOf(ctx))
           + (catalogoJunto ? `\nPrimeira mensagem deste cliente: ${catalogoJunto === 'pdf' ? 'o catálogo em PDF foi enviado AUTOMATICAMENTE logo antes da sua resposta; diga que mandou o catálogo aí em cima' : 'depois da sua resposta vai AUTOMATICAMENTE o menu de categorias (ou, se você preencher mostrar_produtos com uma categoria, os cartões dela); diga que vai mandar os produtos aqui embaixo'}. Cumprimente em poucas palavras, diga que é só tocar no produto que gostar que você fecha o pedido aqui mesmo, e responda o que ele perguntou. Mantenha curto.` : '') },
       ],
       output_config: { effort: 'low', format: { type: 'json_schema', schema: ANSWER_SCHEMA } },
@@ -440,12 +445,22 @@ export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<
   const withNotes = (t: string) => [...vitrine.notes, catalogSent ? CATALOG_NOTE : '', t].filter(Boolean).join('\n')
   // Toque no menu de categorias ou nos botões "Ver mais"/"Outras categorias": responde sem a IA
   const last = [...ctx.history].reverse().find(h => h.author === 'cliente')?.body ?? ''
+  // Resposta ao pós-venda por um dos botões: texto fixo, sem a IA
+  ctx.pos_venda = await rpc<PosVenda | null>(env, 'wa_bot_pos_venda', { p_job: job }).catch(() => null)
+  const pv = ctx.pos_venda ? posVendaReply(ctx.pos_venda, last, instagramOf(ctx)) : null
+  if (pv) {
+    await rpc(env, 'wa_bot_pos_venda_resposta', { p_job: job, p_answer: pv.answer }).catch(e => console.error('pós-venda', e))
+    let wamid: string | null = null, error: string | null = null
+    try { wamid = await sendText(ctx.access_token, ctx.phone_number_id, ctx.wa_id, pv.text) } catch (e) { error = (e as Error).message }
+    await rpc(env, 'wa_bot_reply', { p_job: job, p_text: pv.text, p_wa_message_id: wamid, p_handoff: pv.handoff, p_reason: pv.reason, p_error: error })
+    return
+  }
   if (await vitrine.handleTap(last)) {
     await rpc(env, 'wa_bot_reply', { p_job: job, p_text: withNotes(''), p_wa_message_id: null, p_handoff: false, p_reason: null, p_error: null })
     return
   }
   // Cliente chegando: depois da resposta vai o menu de categorias (ou os cartões da categoria que ele pediu)
-  const firstContact = isFirstContact(ctx.history)
+  const firstContact = !ctx.pos_venda && isFirstContact(ctx.history)
   // Acabou de clicar num anúncio: em vez do menu geral, vão as fotos do produto do anúncio
   const target = ctx.anuncio?.novo && !alreadyChose(ctx.history)
     ? findAdTarget(await vitrine.list().catch(() => []), `${ctx.anuncio.titulo ?? ''} ${ctx.anuncio.texto ?? ''}`) : null

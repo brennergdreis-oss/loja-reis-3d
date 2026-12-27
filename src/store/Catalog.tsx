@@ -6,6 +6,7 @@ import { money, normalizeSearch, waLink } from '../lib/format'
 import { ProductImage } from '../components/ProductImage'
 import { useStoreSettings } from '../lib/useStoreSettings'
 import InstagramStrip from './InstagramStrip'
+import Reviews from './Reviews'
 
 const STEPS = [
   { t: 'Escolha sua peça', d: 'Navegue pelo catálogo, escolha o modelo, a opção e a quantidade.' },
@@ -163,6 +164,8 @@ export default function Catalog() {
           ))}
         </ol>
       </section>
+
+      <Reviews />
 
       <section className="custom-cta">
         <div className="custom-layers" aria-hidden="true" />

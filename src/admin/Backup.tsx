@@ -3,7 +3,7 @@ import { supabase, friendlyError } from '../lib/supabase'
 import { useToast } from '../components/Toast'
 
 const TABLES = ['store_settings', 'business_settings', 'categories', 'products', 'customers', 'suppliers', 'supplier_prices',
-  'pricing_calcs', 'quotes', 'quote_items', 'orders', 'order_items', 'order_events', 'charges', 'payments', 'cash_entries', 'audit_log'] as const
+  'pricing_calcs', 'quotes', 'quote_items', 'orders', 'order_items', 'order_events', 'charges', 'payments', 'cash_entries', 'reviews', 'audit_log'] as const
 
 async function fetchAll(table: string) {
   const rows: unknown[] = []

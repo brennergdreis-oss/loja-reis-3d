@@ -5,6 +5,7 @@ import type { Category, Product } from '../lib/types'
 import { money } from '../lib/format'
 import { ProductImage } from '../components/ProductImage'
 import { useStoreSettings } from '../lib/useStoreSettings'
+import Reviews from './Reviews'
 import { MAX_QTY, useCart } from '../lib/cart'
 
 /** Vai escrito no pedido, para a produção saber que não foi esquecimento. */
@@ -142,6 +143,7 @@ export default function ProductPage() {
           )}
         </div>
       </div>
+      <Reviews productId={p.id} />
     </article>
   )
 }
