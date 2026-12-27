@@ -7,6 +7,9 @@ import { ProductImage } from '../components/ProductImage'
 import { useStoreSettings } from '../lib/useStoreSettings'
 import { MAX_QTY, useCart } from '../lib/cart'
 
+/** Vai escrito no pedido, para a produção saber que não foi esquecimento. */
+const NO_NAME = 'Sem nome'
+
 export default function ProductPage() {
   const { slug } = useParams()
   const s = useStoreSettings()
@@ -17,6 +20,8 @@ export default function ProductPage() {
   const [choice, setChoice] = useState('')
   const [needChoice, setNeedChoice] = useState(false)
   const [note, setNote] = useState('')
+  const [noName, setNoName] = useState(false)
+  const [needName, setNeedName] = useState(false)
   const [qty, setQty] = useState(1)
   const [added, setAdded] = useState(false)
   const cart = useCart()
@@ -43,15 +48,21 @@ export default function ProductPage() {
   const url = window.location.href
   const options = p.option_values ?? []
   const label = p.option_label || 'Opção'
+  // Campo de nome (ex.: "Nome para personalizar a caneca"): preenche ou marca "Sem nome".
+  const asksName = /^nome\b/i.test(p.note_label?.trim() ?? '')
+  const noteValue = asksName && noName ? NO_NAME : note
 
-  /** Põe no carrinho; devolve false se falta a escolha obrigatória. */
+  /** Põe no carrinho; devolve false se falta a escolha ou o nome. */
   function addToCart(): boolean {
-    if (options.length > 0 && !choice) { setNeedChoice(true); return false }
+    const missingChoice = options.length > 0 && !choice
+    const missingName = asksName && !noteValue.trim()
+    setNeedChoice(missingChoice); setNeedName(missingName)
+    if (missingChoice || missingName) return false
     cart.add({
       product_id: p!.id, slug: p!.slug, name: p!.name, price: Number(p!.price),
       image_path: (choice && p!.option_images?.[choice]) || p!.image_path,
       option_label: options.length ? label : null, option: choice || null,
-      note_label: p!.note_label ?? null, note: p!.note_label ? note : null,
+      note_label: p!.note_label ?? null, note: p!.note_label ? noteValue : null,
     }, qty)
     return true
   }
@@ -97,9 +108,18 @@ export default function ProductPage() {
             </label>
           )}
           {p.note_label && (
-            <label className="option-pick">{p.note_label}
-              <input value={note} maxLength={200} placeholder="Escreva aqui" onChange={e => setNote(e.target.value)} />
-            </label>
+            <div className="note-pick">
+              <label className="option-pick">{p.note_label}{asksName && ' *'}
+                <input value={note} maxLength={200} placeholder={asksName && noName ? NO_NAME : 'Escreva aqui'} disabled={asksName && noName}
+                  aria-invalid={needName} onChange={e => { setNote(e.target.value); setNeedName(false) }} />
+              </label>
+              {asksName && (
+                <label className="check">
+                  <input type="checkbox" checked={noName} onChange={e => { setNoName(e.target.checked); if (e.target.checked) setNote(''); setNeedName(false) }} /> {NO_NAME}
+                </label>
+              )}
+              {needName && <span className="field-error" role="alert">Escreva o nome ou marque "{NO_NAME}" para continuar.</span>}
+            </div>
           )}
           <div className="qty-row">
             <span>Quantidade</span>
