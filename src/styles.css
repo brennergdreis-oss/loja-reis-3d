@@ -342,6 +342,12 @@ code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; word-break: br
 .bar-track { height: 10px; background: #e2e8f0; border-radius: 6px; overflow: hidden; display: flex; }
 .bar-fill { height: 100%; background: var(--blue); }
 .bar-fill.fail { background: var(--red); }
+.rank-list { list-style: none; margin: 0; display: grid; gap: 14px; }
+.rank-row { display: flex; align-items: center; gap: 12px; }
+.rank-pos { min-width: 28px; }
+.rank-photo { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; flex: none; }
+.rank-photo.img-placeholder span { display: none; }
+.rank-line { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
 @media print {
   .sidebar, .admin-topbar, .no-print { display: none !important; }
   .admin-main { margin: 0 !important; }

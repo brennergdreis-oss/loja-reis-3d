@@ -10,6 +10,7 @@ import { notifyKick } from '../lib/whatsapp'
 const NAV = [
   { to: '/gestor/dashboard', label: 'Dashboard' },
   { to: '/gestor/relatorio', label: 'Relatório semanal' },
+  { to: '/gestor/ranking-canecas', label: 'Ranking de canecas' },
   { to: '/gestor/atendimento', label: 'Atendimento' },
   { to: '/gestor/precificacao', label: 'Precificação' },
   { to: '/gestor/produtos', label: 'Produtos' },
