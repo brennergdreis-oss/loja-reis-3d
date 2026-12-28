@@ -14,6 +14,7 @@ import { OrderNotices } from './OrderNotices'
 import { OrderProfit } from './OrderProfit'
 import { OrderTracking } from './OrderTracking'
 import { OrderReview } from './OrderReview'
+import { ShipLabelDialog } from './ShipLabelDialog'
 
 interface SiteOrder { token: string; pay_method: 'mercadopago' | 'pix'; mp_status: string | null; mp_link: string | null }
 const MP_STATUS: Record<string, string> = { pending: 'pendente', in_process: 'em análise', rejected: 'recusado', cancelled: 'cancelado', approved: 'aprovado', refunded: 'devolvido', charged_back: 'contestado' }
@@ -34,6 +35,7 @@ export default function OrderDetail() {
   const [manualConv, setManualConv] = useState<string | null>(null)
   // cobrança do pedido (site, robô ou Atendimento)
   const [site, setSite] = useState<SiteOrder | null>(null)
+  const [shipLabel, setShipLabel] = useState(false)
   const [busy, setBusy] = useState(false)
   const [loads, setLoads] = useState(0)
 
@@ -115,6 +117,7 @@ export default function OrderDetail() {
       <div className="page-head">
         <h1>Pedido nº {o.number} <StatusBadge status={o.status} /></h1>
         <div className="row-actions wrap">
+          {o.delivery_method !== 'plataforma' && <button className="btn btn-primary" disabled={!customer} onClick={() => setShipLabel(true)}>📦 Envio pelos Correios</button>}
           <button className="btn btn-outline" disabled={busy} onClick={pdf}>PDF do pedido</button>
           <Link className="btn btn-outline" to={`/gestor/pedidos/${o.id}/editar`}>Editar</Link>
           <button className="btn btn-danger-outline" onClick={removeOrder}>Excluir</button>
@@ -245,6 +248,7 @@ export default function OrderDetail() {
         ))}
       </ul>
 
+      {shipLabel && customer && <ShipLabelDialog order={o} customer={customer} items={items} onClose={() => setShipLabel(false)} />}
       {dialog === 'payment' && <PaymentDialog title={`Registrar pagamento · pedido nº ${o.number}`} max={balance} showKind
         onClose={() => setDialog(null)}
         onConfirm={async p => {
