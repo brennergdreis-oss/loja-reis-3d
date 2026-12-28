@@ -84,18 +84,30 @@ const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt
 /** Tamanho da etiqueta em mm: na folha A4 é o do guia dos Correios (4 por folha). */
 export const LABEL_SIZE: Record<LabelPaper, [number, number]> = { a4: [138, 106], termica: [100, 150] }
 
-export function labelHtml(d: { number: number; to: LabelAddress; from: LabelAddress; products: string; paper: LabelPaper }): string {
+export interface LabelData { number: number; to: LabelAddress; from: LabelAddress; products: string; paper: LabelPaper }
+
+// Usados na impressão e no PDF, para as duas saírem iguais
+export const cepText = (a: LabelAddress) => a.cep.replace(/\D/g, '').replace(/^(\d{5})(\d{3})$/, '$1-$2')
+export const cityText = (a: LabelAddress) => [a.cidade.trim(), a.uf.trim().toUpperCase()].filter(Boolean).join(' / ')
+/** Endereço comprido: letra menor para o remetente não sair da etiqueta. */
+export function addressFontSize(d: LabelData): number {
+  const long = Math.max(d.to.nome.length, d.to.rua.length, d.to.complemento.length)
+  return long > 60 ? 12 : long > 36 ? 14 : d.paper === 'a4' ? 17 : 18
+}
+export function productLines(d: LabelData): string[] {
+  const lines = d.products.split('\n').map(s => s.trim()).filter(Boolean)
+  const max = d.paper === 'a4' ? 4 : 7
+  return lines.length > max ? [...lines.slice(0, max - 1), `+ ${lines.length - max + 1} outros itens`] : lines
+}
+
+export function labelHtml(d: LabelData): string {
   const [w, h] = LABEL_SIZE[d.paper]
   const block = (a: LabelAddress) => [
     `<b class="nome">${esc(a.nome.trim())}</b>`, esc(a.rua.trim()), esc(a.complemento.trim()),
-    `<span class="cep">${esc(a.cep.replace(/\D/g, '').replace(/^(\d{5})(\d{3})$/, '$1-$2'))}</span>&ensp;<b>${esc([a.cidade.trim(), a.uf.trim().toUpperCase()].filter(Boolean).join(' / '))}</b>`,
+    `<span class="cep">${esc(cepText(a))}</span>&ensp;<b>${esc(cityText(a))}</b>`,
   ].filter(Boolean).map(l => `<div>${l}</div>`).join('')
-  // endereço comprido: letra menor para o remetente não sair da etiqueta
-  const long = Math.max(d.to.nome.length, d.to.rua.length, d.to.complemento.length)
-  const big = long > 60 ? 12 : long > 36 ? 14 : d.paper === 'a4' ? 17 : 18
-  const lines = d.products.split('\n').map(s => s.trim()).filter(Boolean)
-  const max = d.paper === 'a4' ? 4 : 7
-  const shown = lines.length > max ? [...lines.slice(0, max - 1), `+ ${lines.length - max + 1} outros itens`] : lines
+  const big = addressFontSize(d)
+  const shown = productLines(d)
   // preto puro: a impressora térmica não imprime tons de cinza
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Etiqueta pedido ${d.number}</title><style>
   @page { size: ${d.paper === 'a4' ? 'A4 portrait; margin: 10mm' : `${w}mm ${h}mm; margin: 0`} }

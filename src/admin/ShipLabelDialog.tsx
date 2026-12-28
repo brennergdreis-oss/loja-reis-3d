@@ -17,6 +17,7 @@ export function ShipLabelDialog({ order, customer, items, onClose }: { order: Or
   const [to, setTo] = useState<LabelAddress>(() => orderRecipient(order.delivery_info, customer))
   const [from, setFrom] = useState<LabelAddress | null>(null)
   const savedFrom = useRef('')
+  const [busy, setBusy] = useState(false)
   const [editFrom, setEditFrom] = useState(false)
   const [products, setProducts] = useState(() => itemsText(items))
   const [showProducts, setShowProducts] = useState(true)
@@ -41,16 +42,30 @@ export function ShipLabelDialog({ order, customer, items, onClose }: { order: Or
   const [w, h] = LABEL_SIZE[paper]
   const scale = Math.min(1, 310 / (w * MM))
 
+  const label = { number: order.number, to, from, products: showProducts ? products : '', paper }
+
+  function saveSender() {
+    const now = JSON.stringify(from)
+    if (now === savedFrom.current) return
+    supabase.from('shipping_settings').update({ sender: from }).eq('id', 1).then(({ error }) => {
+      if (error) return toast(`A etiqueta saiu, mas o remetente não foi salvo: ${friendlyError(error)}`, 'error')
+      savedFrom.current = now; toast('Remetente salvo para as próximas etiquetas.')
+    })
+  }
   function print() {
     // imprime a própria prévia (no toque do botão: o Safari exige)
     const win = frame.current?.contentWindow
     if (!win) return
     win.focus(); win.print()
-    const now = JSON.stringify(from)
-    if (now !== savedFrom.current) supabase.from('shipping_settings').update({ sender: from }).eq('id', 1).then(({ error }) => {
-      if (error) return toast(`A etiqueta saiu, mas o remetente não foi salvo: ${friendlyError(error)}`, 'error')
-      savedFrom.current = now; toast('Remetente salvo para as próximas etiquetas.')
-    })
+    saveSender()
+  }
+  async function savePdf() {
+    setBusy(true)
+    try {
+      const { downloadLabelPdf } = await import('../lib/shipLabelPdf')
+      downloadLabelPdf(label)
+      saveSender()
+    } catch (e) { toast(friendlyError(e), 'error') } finally { setBusy(false) }
   }
   function choosePaper(p: LabelPaper) { setPaper(p); localStorage.setItem(PAPER_KEY, p) }
 
@@ -86,13 +101,14 @@ export function ShipLabelDialog({ order, customer, items, onClose }: { order: Or
             <label className="check"><input type="radio" name="papel" checked={paper === 'a4'} onChange={() => choosePaper('a4')} /> Folha A4 comum (recortar e colar)</label>
             <label className="check"><input type="radio" name="papel" checked={paper === 'termica'} onChange={() => choosePaper('termica')} /> Etiqueta 10 x 15 cm (térmica)</label>
             <div className="ship-label-preview" style={{ width: w * MM * scale, height: h * MM * scale }}>
-              <iframe ref={frame} title="Prévia da etiqueta" tabIndex={-1} srcDoc={labelHtml({ number: order.number, to, from, products: showProducts ? products : '', paper })}
+              <iframe ref={frame} title="Prévia da etiqueta" tabIndex={-1} srcDoc={labelHtml(label)}
                 style={{ width: `${w}mm`, height: `${h}mm`, transform: `scale(${scale})` }} />
             </div>
           </div>
         </div>
         <div className="modal-actions">
           <button type="button" className="btn btn-outline" onClick={onClose}>Fechar</button>
+          <button type="button" className="btn btn-outline" disabled={!ready || busy} onClick={savePdf} title="Para mandar e imprimir em outro computador">Salvar em PDF</button>
           <button type="button" className="btn btn-primary" disabled={!ready} onClick={print}>Imprimir etiqueta</button>
         </div>
       </div>

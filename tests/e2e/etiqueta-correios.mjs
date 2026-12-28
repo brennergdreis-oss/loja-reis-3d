@@ -63,9 +63,15 @@ try {
     const pdf = await p2.pdf({ path: `${shots}/etiqueta-${paper}.pdf`, preferCSSPageSize: true, printBackground: true })
     ok((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length === 1, `${paper}: sai em uma página`); await p2.close()
   }
+  for (const [paper, name] of [['a4', 'Folha A4'], ['termica', 'Etiqueta 10 x 15']]) {
+    await dlg.getByLabel(name).check()
+    const [dl] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'Salvar em PDF' }).click()])
+    const file = `${shots}/salvo-${paper}.pdf`; await dl.saveAs(file)
+    ok(dl.suggestedFilename() === 'etiqueta-correios-pedido-42.pdf' && fs.readFileSync(file).subarray(0, 5).toString() === '%PDF-', `${paper}: salva em PDF`)
+  }
   await dlg.getByLabel('Mostrar o produto').uncheck(); ok(await label.locator('.prod').count() === 0, 'dá para esconder o produto')
   await page.setViewportSize({ width: 390, height: 844 }); await page.screenshot({ path: `${shots}/etiqueta-celular.png` })
-  ok(await page.evaluate(() => { const m = document.querySelector('.modal'); return m.scrollWidth <= m.clientWidth }), 'cabe no celular')
+  ok(await page.evaluate(() => { const m = document.querySelector('.modal'); const b = m.getBoundingClientRect(); return m.scrollWidth <= m.clientWidth && [...m.querySelectorAll('.modal-actions .btn')].every(x => x.getBoundingClientRect().left >= b.left) }), 'cabe no celular')
   // endereço e lista de produtos compridos: o remetente continua dentro da etiqueta
   await dlg.getByLabel('Mostrar o produto').check()
   await dlg.locator('textarea').fill(Array(12).fill('3x Produto com um nome bem comprido para testar a quebra de linha da etiqueta').join('\n'))
@@ -73,6 +79,8 @@ try {
   for (const name of ['Folha A4', 'Etiqueta 10 x 15']) {
     await dlg.getByLabel(name).check(); await page.waitForTimeout(300)
     ok(await label.locator('.et').evaluate(e => e.querySelector('.from').getBoundingClientRect().bottom <= e.getBoundingClientRect().bottom), `${name}: texto comprido cabe`)
+    const [dl] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'Salvar em PDF' }).click()])
+    await dl.saveAs(`${shots}/comprido-${name.slice(0, 5)}.pdf`)
   }
   ok(errors.length === 0, 'sem erro na tela ' + errors.join())
 } catch (e) { await page.screenshot({ path: `${shots}/FAIL.png` }); console.log(e.message, errors); process.exitCode = 1 }
