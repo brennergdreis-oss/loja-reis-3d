@@ -44,7 +44,7 @@ export function OrderTracking({ orderId, number, customerName, phone, deliverySt
     const { error } = await supabase.from('orders').update(patch).eq('id', orderId)
     setBusy(false)
     if (error) return toast(friendlyError(error), 'error')
-    toast(c ? (mark ? 'Rastreio salvo e entrega marcada como A caminho.' : 'Código de rastreio salvo.') : 'Código de rastreio removido.')
+    toast(c ? (mark ? 'Rastreio salvo e entrega marcada como Encaminhado.' : 'Código de rastreio salvo.') : 'Código de rastreio removido.')
     setSaved({ code: c, url: c && u ? u : '' }); setCode(c); setUrl(c && u ? u : '')
     onChanged()
   }
@@ -69,7 +69,7 @@ export function OrderTracking({ orderId, number, customerName, phone, deliverySt
         </label>
         {code.trim() && canMark && (
           <label className="check" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={markOut} onChange={e => setMarkOut(e.target.checked)} />
-            Marcar a entrega como “A caminho” (o cliente recebe o aviso no WhatsApp, se os avisos estiverem ligados)</label>
+            Marcar a entrega como “Encaminhado” (o cliente recebe o aviso no WhatsApp, se os avisos estiverem ligados)</label>
         )}
         <div className="row-actions wrap" style={{ gridColumn: '1 / -1' }}>
           <button className="btn btn-primary" disabled={busy || !dirty}>Salvar rastreio</button>

@@ -13,8 +13,14 @@ export const DELIVERY_METHOD: Record<DeliveryMethod, string> = {
   retira_local: 'Retira no local', correios_sedex: 'Correios (Sedex)', entrega: 'Entrega', plataforma: 'Envio pela plataforma',
 }
 export const DELIVERY_STATUS: Record<DeliveryStatus, string> = {
-  pendente: 'Pendente', a_caminho: 'A caminho', entregue: 'Entregue', retira_local: 'Retira no local', correios_sedex: 'Correios (Sedex)',
+  pendente: 'Pendente', a_caminho: 'Encaminhado (Sedex ou em rota)', entregue: 'Entregue', retira_local: 'Retira no local', correios_sedex: 'Correios (Sedex)',
 }
+/** Últimas etapas do pedido, mostradas junto do status. Ficam na situação da entrega, que não mexe em pagamento. */
+export const SHIP_STEP: Partial<Record<DeliveryStatus, { label: string; cls: string }>> = {
+  a_caminho: { label: 'Encaminhado', cls: 'st-purple' }, entregue: { label: 'Entregue', cls: 'st-teal' },
+}
+export const SHIP_STEPS = ['a_caminho', 'entregue'] as const
+
 export const PAY_METHOD: Record<Payment['method'], string> = {
   pix: 'PIX', dinheiro: 'Dinheiro', cartao: 'Cartão', transferencia: 'Transferência', outro: 'Outro',
 }

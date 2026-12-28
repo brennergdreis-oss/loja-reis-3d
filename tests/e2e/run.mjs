@@ -233,7 +233,7 @@ ok((await statText()).includes('Total R$ 120,00'), 'orçamento virou pedido nº 
 // ---------- Entregas
 await page.getByRole('link', { name: 'Entregas' }).click()
 await page.locator('.admin-row', { hasText: 'nº 1 ·' }).locator('select').selectOption('a_caminho')
-await toast('A caminho')
+await toast('Encaminhado')
 ok(true, 'situação de entrega alterada')
 
 // ---------- Fornecedores

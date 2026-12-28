@@ -129,7 +129,7 @@ function PosVendaSettings() {
       <div className="form-grid">
         <label>Depois de marcar “Entregue”<select value={c.pos_venda_hours} onChange={e => setC({ ...c, pos_venda_hours: Number(e.target.value) })}>
           {HOURS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-        <label>Se ninguém marcar, perguntar com o pedido “A caminho” há<select value={c.pos_venda_transit_days} onChange={e => setC({ ...c, pos_venda_transit_days: Number(e.target.value) })}>
+        <label>Se ninguém marcar, perguntar com o pedido “Encaminhado” há<select value={c.pos_venda_transit_days} onChange={e => setC({ ...c, pos_venda_transit_days: Number(e.target.value) })}>
           {DAYS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
         <label>Para quem<select value={c.pos_venda_audience} onChange={e => setC({ ...c, pos_venda_audience: e.target.value as Config['pos_venda_audience'] })}>
           <option value="todos">Todos os clientes</option>

@@ -3,9 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase, friendlyError } from '../lib/supabase'
 import type { Customer, DeliveryStatus, OrderEvent, OrderItem, OrderStatus, OrderV, Payment } from '../lib/types'
 import { money, waLink } from '../lib/format'
-import { DELIVERY_METHOD, DELIVERY_STATUS, PAY_KIND, PAY_METHOD, STATUS, STATUS_ORDER, fmtDate, fmtDateTime } from '../lib/labels'
+import { DELIVERY_METHOD, DELIVERY_STATUS, PAY_KIND, PAY_METHOD, SHIP_STEPS, SHIP_STEP, STATUS, STATUS_ORDER, fmtDate, fmtDateTime } from '../lib/labels'
 import { downloadOrdersPdf } from '../lib/data'
-import { StatusBadge } from '../components/StatusBadge'
+import { ShipBadge, StatusBadge } from '../components/StatusBadge'
 import { PaymentDialog } from '../components/PaymentDialog'
 import { useToast } from '../components/Toast'
 import { OrderFilaments } from './OrderFilaments'
@@ -78,9 +78,17 @@ export default function OrderDetail() {
   }
 
   async function changeDelivery(s: DeliveryStatus) {
+    setBusy(true)
     const { error } = await supabase.from('orders').update({ delivery_status: s }).eq('id', o!.id)
+    setBusy(false)
     if (error) return toast(friendlyError(error), 'error')
     toast('Situação da entrega atualizada.'); load()
+  }
+
+  function changeShip(s: 'a_caminho' | 'entregue') {
+    if (s === o!.delivery_status) return
+    if (!confirm(`Marcar o pedido nº ${o!.number} como "${DELIVERY_STATUS[s]}"?`)) return
+    changeDelivery(s)
   }
 
   async function removePayment(p: Payment) {
@@ -115,7 +123,7 @@ export default function OrderDetail() {
     <section>
       <Link to="/gestor/pedidos" className="back">← Pedidos</Link>
       <div className="page-head">
-        <h1>Pedido nº {o.number} <StatusBadge status={o.status} /></h1>
+        <h1>Pedido nº {o.number} <StatusBadge status={o.status} /> <ShipBadge delivery={o.delivery_status} /></h1>
         <div className="row-actions wrap">
           {o.delivery_method !== 'plataforma' && <button className="btn btn-primary" disabled={!customer} onClick={() => setShipLabel(true)}>📦 Envio pelos Correios</button>}
           <button className="btn btn-outline" disabled={busy} onClick={pdf}>PDF do pedido</button>
@@ -160,7 +168,7 @@ export default function OrderDetail() {
         <p className="muted small">🤖 Pedido feito pelo robô do WhatsApp · <Link to={`/gestor/atendimento/${botConv}`}>ver conversa</Link></p>
       )}
 
-      {o.status === 'concluido' && (
+      {o.status === 'concluido' && !SHIP_STEP[o.delivery_status] && (
         <div className="panel highlight">
           <strong>Pedido concluído.</strong> Avise o cliente que está pronto{balance > 0 ? ` e informe o saldo de ${money(balance)}` : ''}.
           <div className="row-actions wrap" style={{ marginTop: 10 }}>
@@ -183,8 +191,11 @@ export default function OrderDetail() {
           {STATUS_ORDER.map(s => (
             <button key={s} disabled={busy} className={`status-btn ${STATUS[s].cls} ${o.status === s ? 'current' : ''}`} onClick={() => changeStatus(s)}>{STATUS[s].label}</button>
           ))}
+          {SHIP_STEPS.map(s => (
+            <button key={s} disabled={busy} className={`status-btn ${SHIP_STEP[s]!.cls} ${o.delivery_status === s ? 'current' : ''}`} onClick={() => changeShip(s)}>{DELIVERY_STATUS[s]}</button>
+          ))}
         </div>
-        <p className="muted small">Marcar como “Pago” registra o saldo restante no fluxo de caixa. “Concluído” não altera pagamentos.</p>
+        <p className="muted small">Marcar como “Pago” registra o saldo restante no fluxo de caixa. “Concluído”, “Encaminhado” e “Entregue” não alteram pagamentos. Para voltar uma etapa do envio, use “Situação da entrega” abaixo.</p>
       </div>
 
       <OrderParts orderId={o.id} reloadKey={o.updated_at} onChanged={load}
