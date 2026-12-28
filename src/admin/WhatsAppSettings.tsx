@@ -205,6 +205,7 @@ export default function WhatsAppSettings() {
           <label>Texto para quem parou no meio da conversa<textarea rows={3} maxLength={1000} placeholder="Em branco: usa o texto de cima" value={x.message_active ?? ''} onChange={e => setFollowUp(x.step, { message_active: e.target.value })} /></label>
         </div>)}
         <p className="muted small">A mesma mensagem não se repete para o mesmo cliente em 24 horas. Não vai para conversa que você assumiu ou encerrou, para quem já fez pedido nos últimos 7 dias, nem para quem se despediu. Fora do horário, espera a abertura, desde que não tenham passado 24h da última mensagem do cliente (limite do WhatsApp).</p>
+        <p className="muted small">Todo dia às 8h, quem recebeu a última mensagem ligada, não respondeu e já passou das 24h vai para a etapa Perdido e o atendimento é encerrado, sem enviar nada. Se o cliente escrever de novo, a conversa reabre como Novo.</p>
       </fieldset>
 
       <fieldset className="panel"><legend>Avisos automáticos</legend>
