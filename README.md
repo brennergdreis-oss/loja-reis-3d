@@ -30,7 +30,7 @@ Menu **Atendimento** no Gestor: Kanban de clientes por etapa, origem de cada cli
 
 ## Avisos automáticos no WhatsApp
 - Migração `0013_avisos_whatsapp.sql`. Liga em Atendimento > Configurar > Avisos automáticos (começa desligado).
-- Cliente: aviso quando o pedido vai para Em produção, Concluído (pronto, com saldo e retirada/entrega) e entrega A caminho. Dá para desligar por pedido; pedidos de marketplace não recebem.
+- Cliente: aviso quando o pedido vai para Em produção, Concluído (pronto, com saldo e retirada/entrega) e entrega Encaminhado. Dá para desligar por pedido; pedidos de marketplace não recebem.
 - Brenner: lembrete quando um filamento fica abaixo do mínimo (uma vez até o estoque subir; vários juntos numa mensagem).
 - O banco enfileira (`wa_notifications`); o Gestor chama `/api/whatsapp/notify` depois de cada mudança e a cada minuto. Janela de 24h aberta: texto comum; fora dela: modelos de Utilidade (`functions/_lib/notify.ts`), criados pelo botão "Criar modelos na Meta" (`/api/whatsapp/templates`). Status de entrega chega pelo webhook (`wa_notify_statuses`).
 

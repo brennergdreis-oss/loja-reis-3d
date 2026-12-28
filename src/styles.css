@@ -150,6 +150,7 @@ label { display: grid; gap: 6px; font-weight: 600; font-size: .9rem; margin-bott
 .st-gray { background: #e2e8f0; color: #334155; } .st-yellow { background: #fde047; color: #713f12; }
 .st-blue { background: var(--blue-bg); color: var(--blue); } .st-red { background: #ef4444; color: #fff; }
 .st-green { background: #22c55e; color: #fff; }
+.st-purple { background: #7c3aed; color: #fff; } .st-teal { background: #0f766e; color: #fff; }
 .admin-row.border-st-yellow { border-left: 5px solid #facc15; } .admin-row.border-st-red { border-left: 5px solid #ef4444; }
 .admin-row.border-st-green { border-left: 5px solid #22c55e; } .admin-row.border-st-blue { border-left: 5px solid #60a5fa; }
 .admin-row.border-st-gray { border-left: 5px solid #cbd5e1; }
