@@ -193,6 +193,9 @@ label { display: grid; gap: 6px; font-weight: 600; font-size: .9rem; margin-bott
   .item-row { grid-template-columns: 1fr 1fr; gap: 8px 10px; }
   .item-product, .item-name, .item-desc { grid-column: 1 / -1; }
 }
+/* com escolha (ex.: clube) são 8 campos: a descrição desce para a segunda linha */
+@media (min-width: 901px) { .item-row.with-option { row-gap: 8px; } .item-row.with-option .item-option { grid-column: 3 / -1; } .item-row.with-option .item-desc:not(.item-option) { grid-column: 1 / 4; } }
+.ship-quote { margin-bottom: 12px; } .ship-quote .cart-cep { max-width: 420px; margin-bottom: 8px; } .ship-quote .cart-cep label { margin-bottom: 0; } .ship-quote .ship-options { margin: 8px 0; }
 .totals-bar { position: sticky; bottom: 0; background: var(--surface); box-shadow: 0 -6px 20px rgba(15,23,42,.08); border-radius: var(--radius) var(--radius) 0 0;
   padding: 12px 16px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .totals-bar > div { display: grid; } .totals-bar strong { font-size: 1.4rem; } .totals-bar .alert { margin: 0; flex: 1; }

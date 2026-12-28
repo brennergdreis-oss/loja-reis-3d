@@ -5,6 +5,8 @@ import type { Customer, DeliveryMethod, OrderItem, OrderV, Product } from '../li
 import { money, parseNumber } from '../lib/format'
 import { DELIVERY_METHOD } from '../lib/labels'
 import { ItemsEditor, emptyItem, itemSubtotal, itemsToPayload, type ItemDraft } from '../components/ItemsEditor'
+import { ShipQuote, cepIn } from '../components/ShipQuote'
+import { fmtCep, shipDays, shipLabel, type ShipOption } from '../lib/cart'
 import { useToast } from '../components/Toast'
 import { CustomerForm } from './CustomersAdmin'
 
@@ -21,6 +23,8 @@ export default function OrderForm() {
   const [shipping, setShipping] = useState('')
   const [method, setMethod] = useState<DeliveryMethod>('retira_local')
   const [deliveryInfo, setDeliveryInfo] = useState('')
+  const [cep, setCep] = useState<string | null>(null) // null = usa o CEP do pedido ou do cadastro do cliente
+  const [autoInfo, setAutoInfo] = useState('') // trecho da entrega escrito pela cotação
   const [dueDate, setDueDate] = useState('')
   const [notes, setNotes] = useState('')
   const [paid, setPaid] = useState(0)
@@ -60,6 +64,23 @@ export default function OrderForm() {
   const disc = parseNumber(discount) || 0, ship = parseNumber(shipping) || 0
   const total = Math.max(0, Math.round((itemsTotal - disc + ship) * 100) / 100)
 
+  const address = customers.find(c => c.id === customerId)?.address ?? ''
+  const cepValue = cep ?? fmtCep(cepIn(deliveryInfo) || cepIn(address))
+
+  // Opção escolhida na cotação: preenche frete, forma e informações de entrega (o que você escreveu continua)
+  function pickShip(o: ShipOption) {
+    const price = o.a_combinar ? 'valor a combinar com o cliente (não cobrado no pedido)' : o.price > 0 ? money(o.price) : 'grátis'
+    const how = o.id === 'retirada' ? o.name : `${shipLabel(o)}${o.days != null ? `, ${shipDays(o.days)}` : ''}, ${price}`
+    const rest = autoInfo && deliveryInfo.startsWith(autoInfo) ? deliveryInfo.slice(autoInfo.length).replace(/^ · /, '') : deliveryInfo
+    const digits = cepValue.replace(/\D/g, '')
+    const where = o.id === 'retirada' || cepIn(rest) === digits ? '' : cepIn(address) === digits ? address : `CEP ${fmtCep(digits)}`
+    const next = [how, where].filter(Boolean).join(' · ')
+    setCep(cepValue); setAutoInfo(next)
+    setDeliveryInfo([next, rest].filter(Boolean).join(' · '))
+    setShipping(o.price.toFixed(2).replace('.', ','))
+    setMethod(o.id === 'retirada' ? 'retira_local' : /correios/i.test(o.company) ? 'correios_sedex' : 'entrega')
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault(); setError(null)
     if (!customerId) return setError('Selecione o cliente.')
@@ -95,6 +116,9 @@ export default function OrderForm() {
         </div>
       </div>
       <div className="panel"><h3>Itens</h3><ItemsEditor items={items} products={products} onChange={setItems} /></div>
+      <div className="panel"><h3>Frete</h3>
+        <ShipQuote cep={cepValue} onCep={setCep} items={items.map(i => ({ product_id: i.product_id, qty: parseNumber(i.quantity) }))} onPick={pickShip} />
+      </div>
       <div className="panel">
         <div className="form-grid">
           <label>Desconto (R$)<input inputMode="decimal" value={discount} onChange={e => setDiscount(e.target.value)} placeholder="0,00" /></label>
@@ -111,6 +135,7 @@ export default function OrderForm() {
       </div>
       <div className="totals-bar">
         <div><span className="muted small">Total do pedido</span><strong>{money(total)}</strong>
+          {ship > 0 && <span className="muted small">Itens {money(itemsTotal)}{disc > 0 ? ` - desconto ${money(disc)}` : ''} + frete {money(ship)}</span>}
           {paid > 0 && <span className="muted small">Já recebido {money(paid)}</span>}</div>
         {error && <div className="alert error">{error}</div>}
         <button className="btn btn-primary btn-lg" disabled={busy}>{busy ? 'Salvando...' : 'Salvar pedido'}</button>

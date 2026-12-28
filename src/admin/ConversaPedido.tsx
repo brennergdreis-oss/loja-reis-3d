@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { supabase, friendlyError } from '../lib/supabase'
 import type { Customer, OrderItem, OrderStatus, Product } from '../lib/types'
 import { money, onlyDigits, parseNumber, waLink } from '../lib/format'
-import { fmtCep, shipDays, shipLabel, shipPriceLabel, type ShipOption } from '../lib/cart'
+import { fmtCep, shipDays, shipLabel, type ShipOption } from '../lib/cart'
+import { ShipQuote, cepIn } from '../components/ShipQuote'
 import { DELIVERY_METHOD, STATUS } from '../lib/labels'
 import { waCall, type WaConversation } from '../lib/whatsapp'
 import { useToast } from '../components/Toast'
@@ -49,9 +50,8 @@ export function ConversaPedido({ conv, open, orders, onChanged }: {
   const [delivery, setDelivery] = useState<Delivery>('envio')
   const [useSaved, setUseSaved] = useState(false) // usar o endereço que já está no cadastro
   const [addr, setAddr] = useState(EMPTY_ADDR)
-  const [quote, setQuote] = useState<{ sig: string; options: ShipOption[] } | null>(null)
-  const [shipId, setShipId] = useState('')
-  const [quoting, setQuoting] = useState(false)
+  const [chosen, setChosen] = useState<ShipOption | null>(null) // opção escolhida na cotação
+  const [draftNo, setDraftNo] = useState(0) // pedido novo: começa outra cotação
   const [shipping, setShipping] = useState('')
   const [discount, setDiscount] = useState('')
   const [notes, setNotes] = useState('')
@@ -104,34 +104,11 @@ export function ConversaPedido({ conv, open, orders, onChanged }: {
   const total = round(itemsTotal - (disc || 0) + (ship || 0))
 
   const savedAddress = useSaved && customer?.address ? customer.address : null
-  const cep = savedAddress ? onlyDigits(savedAddress.match(/\d{5}-?\d{3}(?!\d)/)?.[0]) : onlyDigits(addr.cep)
-  // A cotação só vale para este CEP e estas peças
-  const quotable = lines.filter(l => productOf(l) && parseNumber(l.qty) > 0)
-  const sig = cep + '|' + quotable.map(l => `${l.product_id}:${l.qty}`).join(',')
-  const options = quote?.sig === sig ? quote.options : null
-  const chosen = options?.find(o => o.id === shipId) ?? null
-
-  async function calcFrete() {
-    if (cep.length !== 8) return setError('Digite o CEP com 8 números para calcular o frete.')
-    if (!quotable.length) return setError('Escolha um produto do catálogo para calcular o frete.')
-    setError(null); setQuoting(true)
-    const qty = new Map<string, number>()
-    for (const l of quotable) qty.set(l.product_id, (qty.get(l.product_id) ?? 0) + Math.ceil(parseNumber(l.qty)))
-    const { data, error } = await supabase.rpc('frete_cotar', { p_cep: cep, p_items: [...qty].map(([product_id, q]) => ({ product_id, qty: q })) })
-    setQuoting(false)
-    const r = data as { ok: boolean; options?: ShipOption[]; error?: string } | null
-    // motoboy e retirada têm escolha própria
-    const list = (r?.options ?? []).filter(o => !['retirada', 'motoboy', 'motoboy_a_combinar'].includes(o.id)).map(o => ({ ...o, price: Number(o.price) }))
-    if (error || !r?.ok || !list.length) {
-      setQuote(null)
-      return setError(`${r?.error ?? 'Não consegui calcular o frete agora.'} Você pode digitar o valor do frete.`)
-    }
-    setQuote({ sig, options: list }); pickShip(list[0])
-  }
-  function pickShip(o: ShipOption) { setShipId(o.id); setShipping(brNumber(o.price.toFixed(2))) }
+  const cep = savedAddress ? cepIn(savedAddress) : onlyDigits(addr.cep)
+  function pickShip(o: ShipOption) { setChosen(o); setShipping(brNumber(o.price.toFixed(2))) }
 
   function reset() {
-    setLines([newLine()]); setDiscount(''); setShipping(''); setNotes(''); setQuote(null); setShipId('')
+    setLines([newLine()]); setDiscount(''); setShipping(''); setNotes(''); setChosen(null); setDraftNo(n => n + 1)
   }
 
   /** Confere os dados e devolve o que vai para o banco (ou a mensagem do que falta). */
@@ -327,13 +304,17 @@ export function ConversaPedido({ conv, open, orders, onChanged }: {
           <label>Nome completo<input value={name} placeholder={conv.profile_name ?? ''} onChange={e => setName(e.target.value)} /></label>
           <p className="muted small">{customer ? 'Cliente já cadastrado.' : 'O cadastro é feito sozinho ao concluir.'}</p>
           <label>Entrega
-            <select value={delivery} onChange={e => { setDelivery(e.target.value as Delivery); setShipping(''); setQuote(null) }}>
+            <select value={delivery} onChange={e => { setDelivery(e.target.value as Delivery); setShipping(''); setChosen(null) }}>
               {Object.entries(DELIVERY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select></label>
           {delivery !== 'retirada' && <>
             {customer?.address && <label className="check"><input type="checkbox" checked={useSaved} onChange={e => setUseSaved(e.target.checked)} /> <span>Usar o endereço do cadastro: {customer.address}</span></label>}
+            {delivery === 'envio'
+              ? <ShipQuote key={draftNo} cep={savedAddress ? cep : addr.cep} onCep={savedAddress ? undefined : v => setAddr(a => ({ ...a, cep: v }))}
+                  items={lines.filter(productOf).map(l => ({ product_id: l.product_id, qty: parseNumber(l.qty) }))}
+                  hide={['retirada', 'motoboy', 'motoboy_a_combinar']} onPick={pickShip} />
+              : !savedAddress && <label>CEP<input inputMode="numeric" maxLength={9} placeholder="00000-000" value={addr.cep} onChange={setA('cep')} /></label>}
             {!savedAddress && <>
-              <label>CEP<input inputMode="numeric" maxLength={9} placeholder="00000-000" value={addr.cep} onChange={setA('cep')} /></label>
               <label>Rua / avenida<input value={addr.rua} onChange={setA('rua')} /></label>
               <div className="conv-order-pair">
                 <label>Número<input value={addr.numero} onChange={setA('numero')} /></label>
@@ -345,17 +326,6 @@ export function ConversaPedido({ conv, open, orders, onChanged }: {
                 <label>UF<input maxLength={2} value={addr.uf} onChange={setA('uf')} /></label>
               </div>
             </>}
-          </>}
-          {delivery === 'envio' && <>
-            <button type="button" className="btn btn-outline" disabled={quoting} onClick={calcFrete}>{quoting ? 'Calculando...' : 'Calcular frete'}</button>
-            {options && <div className="ship-options" role="radiogroup" aria-label="Opções de frete">
-              {options.map(o => (
-                <label key={o.id} className={`ship-option${shipId === o.id ? ' on' : ''}`}>
-                  <input type="radio" name="frete-atendimento" checked={shipId === o.id} onChange={() => pickShip(o)} />
-                  <span className="ship-name">{shipLabel(o)}{o.days != null && <span className="muted small">até {shipDays(o.days)}</span>}</span>
-                  <strong>{shipPriceLabel(o)}</strong>
-                </label>))}
-            </div>}
           </>}
           {charged && <label>Frete cobrado (R$), 0 se for grátis<input inputMode="decimal" placeholder="0,00" value={shipping} onChange={e => setShipping(e.target.value)} /></label>}
         </fieldset>
