@@ -6,6 +6,8 @@ export interface CartItem {
   key: string
   product_id: string; slug: string; name: string; price: number; image_path: string | null
   option_label: string | null; option: string | null
+  /** segunda escolha (ex.: cor da faixa); carrinhos antigos não têm */
+  option2_label?: string | null; option2?: string | null
   note_label: string | null; note: string | null
   qty: number
 }
@@ -21,7 +23,7 @@ function load(): CartItem[] {
   } catch { return [] }
 }
 
-const itemKey = (i: NewItem) => [i.product_id, i.option ?? '', (i.note ?? '').trim()].join('|')
+const itemKey = (i: NewItem) => [i.product_id, i.option ?? '', ...(i.option2 ? [i.option2] : []), (i.note ?? '').trim()].join('|')
 
 interface CartApi {
   items: CartItem[]
@@ -122,6 +124,7 @@ export function cartMessage(items: CartItem[], total: number, site: string, ship
   const lines = items.map((i, n) => {
     const extra = [
       i.option ? `   ${i.option_label || 'Opção'}: ${i.option}` : '',
+      i.option2 ? `   ${i.option2_label || 'Opção'}: ${i.option2}` : '',
       i.note ? `   ${i.note_label || 'Observação'}: ${i.note}` : '',
     ].filter(Boolean).join('\n')
     return `${n + 1}. ${i.qty}x ${i.name} (${money(i.price)} cada) = ${money(i.qty * i.price)}${extra ? `\n${extra}` : ''}`

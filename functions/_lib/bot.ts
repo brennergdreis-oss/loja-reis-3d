@@ -10,7 +10,9 @@ import type { Env } from './supa'
 
 interface Product {
   nome: string; preco: number; disponivel: boolean; categoria: string | null; link: string; descricao: string | null
-  escolha?: { o_cliente_escolhe: string; opcoes: string[] } | null; observacao?: string | null
+  escolha?: { o_cliente_escolhe: string; opcoes: string[] } | null
+  /** segunda escolha, depois da primeira (ex.: cor da faixa) */
+  escolha2?: { o_cliente_escolhe: string; opcoes: string[] } | null; observacao?: string | null
 }
 interface BotContext {
   skip: boolean
@@ -72,6 +74,7 @@ export function buildSystem(ctx: Pick<BotContext, 'store' | 'pix' | 'catalog' | 
     `### ${p.nome}\n- Preço: ${brl(Number(p.preco))}\n- ${p.disponivel ? 'Pronta entrega' : 'Sob encomenda (produzido depois do pedido; pode vender normalmente)'}`
     + `${p.categoria ? `\n- Categoria: ${p.categoria}` : ''}`
     + `${p.escolha ? `\n- O cliente escolhe ${p.escolha.o_cliente_escolhe}: ${p.escolha.opcoes.join(', ')}` : ''}`
+    + `${p.escolha2 ? `\n- E depois escolhe ${p.escolha2.o_cliente_escolhe}: ${p.escolha2.opcoes.join(', ')}` : ''}`
     + `${p.observacao ? `\n- Pede ao cliente: ${p.observacao}` : ''}`
     + `\n${(p.descricao ?? '').trim()}`).join('\n\n')
   const mp = !!ctx.mercadopago
@@ -107,7 +110,7 @@ O cliente monta o carrinho no site e manda uma mensagem que começa com "Quero f
    Belo Horizonte (CEP 30000-000 a 31999-999): ofereça PRIMEIRO o nosso motoboy. Se calcular_frete trouxer a opção "motoboy" (grátis), diga que a entrega pelo nosso motoboy é grátis, por conta da loja. Se trouxer "motoboy_a_combinar", diga que o motoboy tem o valor combinado com o Brenner (não entra no PIX) e que a partir de R$ 150 em produtos ele sai grátis (use faltam_para_gratis para dizer quanto falta). Mostre também as outras opções (até 2 transportadoras e a retirada).
    Contagem, Betim e cidades próximas de BH: o motoboy é SEMPRE com valor a combinar com o Brenner (opção "motoboy_a_combinar", não entra no PIX), também acima de R$ 150; nunca diga que lá o motoboy é grátis. Mostre as transportadoras e ofereça o motoboy a combinar. A entrega grátis por motoboy vale só para Belo Horizonte (a cidade toda, com Venda Nova e Barreiro).
 3. Quando tiver nome, CEP, endereço completo e a entrega escolhida (ou só o nome, na retirada), REGISTRE O PEDIDO com a ferramenta registrar_pedido, antes de mandar o pagamento:
-   - itens: nome exato do catálogo, quantidade, a escolha ("O cliente escolhe") e a observação ("Pede ao cliente"); deixe "" quando não houver.
+   - itens: nome exato do catálogo, quantidade, a escolha ("O cliente escolhe"), a escolha2 ("E depois escolhe") e a observação ("Pede ao cliente"); deixe "" quando não houver.
    - entrega.tipo: "frete" (transportadora escolhida, pelo site ou por calcular_frete; descricao = transportadora e prazo, valor = preço do frete, 0 se grátis), "motoboy" (motoboy grátis de BH; descricao "Motoboy em BH", valor 0), "retirada" ou "a_combinar" (frete não calculado, CEP diferente do calculado no site, ou motoboy com valor a combinar: nesse caso descricao "Motoboy (valor a combinar)"; valor 0).
    - corrigir_pedido: 0 para pedido novo. Se você já registrou um pedido nesta conversa e o cliente mudou algo antes de pagar, mande o número dele para corrigir o mesmo pedido em vez de criar outro.
    - Se a ferramenta responder ok = false, peça ao cliente o que falta (ou corrija o nome do produto) e tente de novo; se não der para resolver, transfira para o Brenner.
@@ -243,9 +246,10 @@ const PEDIDO_TOOL: Anthropic.Tool = {
             nome: { type: 'string', description: 'Nome exato do produto, como está no catálogo' },
             quantidade: { type: 'integer' },
             escolha: { type: 'string', description: 'Opção escolhida pelo cliente (ex.: clube); "" se o produto não tiver' },
+            escolha2: { type: 'string', description: 'Segunda opção escolhida ("E depois escolhe", ex.: cor da faixa); "" se o produto não tiver' },
             observacao: { type: 'string', description: 'O que o produto pede ao cliente (ex.: nome na caneca); "" se não houver' },
           },
-          required: ['nome', 'quantidade', 'escolha', 'observacao'],
+          required: ['nome', 'quantidade', 'escolha', 'escolha2', 'observacao'],
           additionalProperties: false,
         },
       },

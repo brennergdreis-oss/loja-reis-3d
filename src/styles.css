@@ -374,6 +374,14 @@ code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; word-break: br
 .option-thumb-btn { display: grid; gap: 4px; padding: 4px; border: 2px solid transparent; border-radius: 10px; background: #fff; cursor: pointer; font-size: .72rem; font-weight: 600; text-align: center; }
 .option-thumb-btn img, .option-thumb-btn .img-placeholder { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
 .option-thumb-btn.active { border-color: var(--primary, #1f6feb); }
+/* escolha por botões (ex.: cores do kimono e da faixa) */
+.choice-pick { border: 0; padding: 0; margin: 8px 0 0; min-width: 0; }
+.choice-pick legend { padding: 0; margin-bottom: 8px; font-weight: 600; font-size: .9rem; }
+.choice-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; border: 2px solid var(--border, #ddd); border-radius: 999px; background: #fff; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.choice-btn[aria-pressed="true"] { border-color: var(--primary, #1f6feb); }
+.choice-dot { width: 20px; height: 20px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .25); flex: none; }
+.choice-pick .field-error { display: block; margin-top: 6px; }
 .option-row { align-items: end; }
 .option-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; flex: none; }
 .option-thumb.img-placeholder span, .option-thumb.img-placeholder svg { display: none; }

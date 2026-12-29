@@ -13,6 +13,7 @@ export default function CartPage() {
   const s = useStoreSettings()
   const cart = useCart()
   const [removed, setRemoved] = useState<string[]>([])
+  const [rechoose, setRechoose] = useState<string[]>([])
   const [sent, setSent] = useState(false)
   const frete = useShipping(cart.items)
   const { freteOn, freeRules, cep, setCep, quote, validQuote, ship, quoting, quoteError, calcFrete } = frete
@@ -28,18 +29,22 @@ export default function CartPage() {
   const ids = [...new Set(cart.items.map(i => i.product_id))].sort().join(',')
   useEffect(() => {
     if (!ids) return
-    supabase.from('products').select('id,name,slug,price,image_path,published,option_values,option_images')
+    supabase.from('products').select('id,name,slug,price,image_path,published,option_values,option_images,option2_values')
       .in('id', ids.split(',')).then(({ data, error }) => {
         if (error || !data) return
         const byId = new Map((data as Product[]).map(p => [p.id, p]))
-        const gone: string[] = []
+        const gone: string[] = [], changed: string[] = []
         cart.refresh(i => {
           const p = byId.get(i.product_id)
-          if (!p || !p.published || (i.option && !(p.option_values ?? []).includes(i.option))) { gone.push(i.name); return null }
+          // a escolha precisa existir hoje no produto (e item antigo, de antes da escolha virar obrigatória, sai)
+          const valid = (values: string[] | null | undefined, v?: string | null) => values?.length ? !!v && values.includes(v) : !v
+          if (!p || !p.published) { gone.push(i.name); return null }
+          if (!valid(p.option_values, i.option) || !valid(p.option2_values, i.option2)) { changed.push(i.name); return null }
           const image = (i.option && p.option_images?.[i.option]) || p.image_path
           return { ...i, name: p.name, slug: p.slug, price: Number(p.price), image_path: image }
         })
         if (gone.length) setRemoved([...new Set(gone)])
+        if (changed.length) setRechoose([...new Set(changed)])
       })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ids])
@@ -54,6 +59,7 @@ export default function CartPage() {
     return (
       <div className="empty">
         {removed.length > 0 && <div className="alert error">Saiu da loja e foi tirado do carrinho: {removed.join(', ')}.</div>}
+        {rechoose.length > 0 && <div className="alert error">As opções mudaram. Abra o produto e escolha de novo: {rechoose.join(', ')}.</div>}
         <h1>Seu carrinho está vazio</h1>
         <p>Escolha os produtos no catálogo e clique em "Adicionar ao carrinho".</p>
         <Link to="/" className="btn btn-primary">Ver catálogo</Link>
@@ -66,6 +72,7 @@ export default function CartPage() {
       <Link to="/" className="back">← Continuar comprando</Link>
       <h1>Seu carrinho</h1>
       {removed.length > 0 && <div className="alert error">Saiu da loja e foi tirado do carrinho: {removed.join(', ')}.</div>}
+        {rechoose.length > 0 && <div className="alert error">As opções mudaram. Abra o produto e escolha de novo: {rechoose.join(', ')}.</div>}
 
       <ul className="cart-list">
         {cart.items.map(i => (
@@ -74,6 +81,7 @@ export default function CartPage() {
             <div className="cart-info">
               <Link to={`/produto/${i.slug}`}><strong>{i.name}</strong></Link>
               {i.option && <span className="muted small">{i.option_label || 'Opção'}: {i.option}</span>}
+              {i.option2 && <span className="muted small">{i.option2_label || 'Opção'}: {i.option2}</span>}
               {i.note && <span className="muted small">{i.note_label || 'Observação'}: {i.note}</span>}
               <span className="muted small">{money(i.price)} cada</span>
             </div>

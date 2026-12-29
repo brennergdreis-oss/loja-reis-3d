@@ -13,11 +13,11 @@ type Draft = {
   available: boolean; published: boolean; makerworld_url: string; image_path: string | null
   filaments: { filament_id: string; grams: string }[]
   parts: { id?: string; name: string; filament_id: string }[]
-  option_label: string; note_label: string
+  option_label: string; option2_label: string; option2_values: string; note_label: string
   ship: { weight: string; length: string; width: string; height: string }
   options: { name: string; image_path: string | null; file?: File; preview?: string }[]
 }
-const empty: Draft = { name: '', description: '', price: '', category_id: '', available: true, published: true, makerworld_url: '', image_path: null, filaments: [], parts: [], option_label: '', note_label: '', ship: { weight: '', length: '', width: '', height: '' }, options: [] }
+const empty: Draft = { name: '', description: '', price: '', category_id: '', available: true, published: true, makerworld_url: '', image_path: null, filaments: [], parts: [], option_label: '', option2_label: '', option2_values: '', note_label: '', ship: { weight: '', length: '', width: '', height: '' }, options: [] }
 
 export default function ProductsAdmin() {
   const toast = useToast()
@@ -116,7 +116,7 @@ export default function ProductsAdmin() {
                 makerworld_url: p.makerworld_url ?? '', image_path: p.image_path,
                 filaments: recipes.filter(r => r.product_id === p.id).map(r => ({ filament_id: r.filament_id, grams: String(r.grams).replace('.', ',') })),
                 parts: parts.filter(x => x.product_id === p.id).map(x => ({ id: x.id, name: x.name, filament_id: x.filament_id ?? '' })),
-                option_label: p.option_label ?? '', note_label: p.note_label ?? '',
+                option_label: p.option_label ?? '', option2_label: p.option2_label ?? '', option2_values: (p.option2_values ?? []).join(', '), note_label: p.note_label ?? '',
                 ship: { weight: p.ship_weight_g?.toString() ?? '', length: p.ship_length_cm?.toString().replace('.', ',') ?? '', width: p.ship_width_cm?.toString().replace('.', ',') ?? '', height: p.ship_height_cm?.toString().replace('.', ',') ?? '' },
                 options: (p.option_values ?? []).map(name => ({ name, image_path: p.option_images?.[name] ?? null })),
               })}>Editar</button>
@@ -167,6 +167,12 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
     if (new Set(opts.map(o => o.name.toLowerCase())).size !== opts.length) return setError('Há opções repetidas na escolha do cliente.')
     if (opts.length && !optLabel) return setError('Informe o que o cliente escolhe (ex.: Clube).')
     if (optLabel && !opts.length) return setError(`Acrescente as opções de ${optLabel.toLowerCase()} ou apague o campo "O cliente escolhe".`)
+    const opts2 = d.option2_values.split(/[,;\n]/).map(x => x.trim()).filter(Boolean)
+    const opt2Label = d.option2_label.trim()
+    if (new Set(opts2.map(x => x.toLowerCase())).size !== opts2.length) return setError('Há opções repetidas na segunda escolha.')
+    if (!!opts2.length !== !!opt2Label) return setError('Na segunda escolha, preencha o que o cliente escolhe e as opções, ou deixe os dois vazios.')
+    if (opts2.length && !opts.length) return setError('A segunda escolha só funciona junto com a primeira.')
+    if (opts2.length && opt2Label.toLowerCase() === optLabel.toLowerCase()) return setError('Dê nomes diferentes para as duas escolhas.')
     const shipNum = (v: string, max: number) => { if (!v.trim()) return null; const n = parseNumber(v); return Number.isNaN(n) || n <= 0 || n > max ? NaN : n }
     const ship = { weight: shipNum(d.ship.weight, 30000), length: shipNum(d.ship.length, 100), width: shipNum(d.ship.width, 100), height: shipNum(d.ship.height, 100) }
     if (Object.values(ship).some(v => Number.isNaN(v))) return setError('Peso (até 30000 g) ou medidas (até 100 cm) da embalagem inválidos.')
@@ -199,7 +205,8 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
         name: d.name.trim(), description: d.description.trim() || null, price: Math.round(price * 100) / 100,
         category_id: d.category_id || null, available: d.available, published: d.published,
         makerworld_url: mw || null, image_path,
-        option_label: opts.length ? optLabel : null, option_values: opts.map(o => o.name), option_images: optionImages, note_label: d.note_label.trim() || null,
+        option_label: opts.length ? optLabel : null, option_values: opts.map(o => o.name), option_images: optionImages,
+        option2_label: opts2.length ? opt2Label : null, option2_values: opts2, note_label: d.note_label.trim() || null,
         ship_weight_g: ship.weight == null ? null : Math.round(ship.weight),
         ship_length_cm: ship.length, ship_width_cm: ship.width, ship_height_cm: ship.height,
       }
@@ -309,6 +316,10 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
                 set('options', [...d.options, ...files.map(f => ({ name: optionNameFromFile(f.name), image_path: null, file: f, preview: URL.createObjectURL(f) }))])
                 e.target.value = ''
               }} /></label>
+          </div>
+          <div className="form-grid" style={{ marginTop: 12 }}>
+            <label>Depois, escolhe também (opcional)<input placeholder="Ex.: Cor da faixa" value={d.option2_label} onChange={e => set('option2_label', e.target.value)} /></label>
+            <label>Opções, separadas por vírgula<input placeholder="Ex.: Branca, Azul, Preta" value={d.option2_values} onChange={e => set('option2_values', e.target.value)} /></label>
           </div>
           <label style={{ marginTop: 12 }}>Observação do cliente (opcional)<input placeholder="Ex.: Nome para personalizar a caneca" value={d.note_label} onChange={e => set('note_label', e.target.value)} /></label>
           <p className="muted small">Se preencher, a página do produto mostra um campo com esse título para o cliente escrever (ex.: o nome dele), e o texto vai na mensagem do WhatsApp.</p>

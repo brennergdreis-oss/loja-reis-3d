@@ -7,6 +7,7 @@ import { ProductImage } from '../components/ProductImage'
 import { useStoreSettings } from '../lib/useStoreSettings'
 import Reviews from './Reviews'
 import { MAX_QTY, useCart } from '../lib/cart'
+import { ChoiceButtons, article } from './ChoiceButtons'
 import { trackAddToCart, trackView } from '../lib/metaPixel'
 
 /** Vai escrito no pedido, para a produção saber que não foi esquecimento. */
@@ -21,6 +22,8 @@ export default function ProductPage() {
   const [copied, setCopied] = useState(false)
   const [choice, setChoice] = useState('')
   const [needChoice, setNeedChoice] = useState(false)
+  const [choice2, setChoice2] = useState('')
+  const [needChoice2, setNeedChoice2] = useState(false)
   const [note, setNote] = useState('')
   const [noName, setNoName] = useState(false)
   const [needName, setNeedName] = useState(false)
@@ -51,6 +54,13 @@ export default function ProductPage() {
   const url = window.location.href
   const options = p.option_values ?? []
   const label = p.option_label || 'Opção'
+  const pickLabel = `Escolha ${article(label)} ${label.toLowerCase()}`
+  // Poucas opções sem foto (ex.: cores) viram botões; listas longas ou com foto seguem na lista.
+  const asButtons = options.length <= 8 && !options.some(o => p.option_images?.[o])
+  // Segunda escolha (ex.: cor da faixa): aparece depois da primeira.
+  const options2 = p.option2_values ?? []
+  const label2 = p.option2_label || 'Opção'
+  const pickLabel2 = `Escolha ${article(label2)} ${label2.toLowerCase()}`
   // Campo de nome (ex.: "Nome para personalizar a caneca"): preenche ou marca "Sem nome".
   const asksName = /^nome\b/i.test(p.note_label?.trim() ?? '')
   const noteValue = asksName && noName ? NO_NAME : note
@@ -59,12 +69,14 @@ export default function ProductPage() {
   function addToCart(): boolean {
     const missingChoice = options.length > 0 && !choice
     const missingName = asksName && !noteValue.trim()
-    setNeedChoice(missingChoice); setNeedName(missingName)
-    if (missingChoice || missingName) return false
+    const missingChoice2 = options2.length > 0 && !choice2
+    setNeedChoice(missingChoice); setNeedChoice2(missingChoice2); setNeedName(missingName)
+    if (missingChoice || missingChoice2 || missingName) return false
     cart.add({
       product_id: p!.id, slug: p!.slug, name: p!.name, price: Number(p!.price),
       image_path: (choice && p!.option_images?.[choice]) || p!.image_path,
       option_label: options.length ? label : null, option: choice || null,
+      option2_label: options2.length ? label2 : null, option2: choice2 || null,
       note_label: p!.note_label ?? null, note: p!.note_label ? noteValue : null,
     }, qty)
     trackAddToCart({ product_id: p!.id, qty, price: Number(p!.price) })
@@ -92,8 +104,12 @@ export default function ProductPage() {
           <div className="price big">{money(p.price)}</div>
           <span className={`badge ${p.available ? 'badge-green' : 'badge-muted'}`}>{p.available ? 'Disponível' : 'Sob encomenda'}</span>
           {p.description && <p className="description">{p.description}</p>}
-          {options.length > 0 && (
-            <label className="option-pick">Escolha o {label.toLowerCase()} *
+          {options.length > 0 && asButtons && (
+            <ChoiceButtons title={pickLabel} options={options} value={choice} error={needChoice}
+              onPick={o => { setChoice(o); setNeedChoice(false); setNeedChoice2(false) }} />
+          )}
+          {options.length > 0 && !asButtons && (
+            <label className="option-pick">{pickLabel} *
               <select value={choice} aria-invalid={needChoice && !choice} onChange={e => { setChoice(e.target.value); setNeedChoice(false) }}>
                 <option value="">Selecione...</option>
                 {options.map(o => <option key={o} value={o}>{o}</option>)}
@@ -108,9 +124,13 @@ export default function ProductPage() {
                     </button>))}
                 </div>
               )}
-              {needChoice && !choice && <span className="field-error">Escolha o {label.toLowerCase()} para fazer o pedido.</span>}
+              {needChoice && !choice && <span className="field-error">{pickLabel} para fazer o pedido.</span>}
             </label>
           )}
+          {options2.length > 0 && (choice
+            ? <ChoiceButtons title={pickLabel2} options={options2} value={choice2} error={needChoice2}
+                onPick={o => { setChoice2(o); setNeedChoice2(false) }} />
+            : <p className="muted small">Depois você escolhe {article(label2)} {label2.toLowerCase()}.</p>)}
           {p.note_label && (
             <div className="note-pick">
               <label className="option-pick">{p.note_label}{asksName && ' *'}

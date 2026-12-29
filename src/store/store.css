@@ -253,6 +253,7 @@
 .store .cart-qty { border-color: var(--border); }
 .store .ship-option.on { border-color: var(--or-500); box-shadow: 0 0 0 1px var(--or-500); }
 .store .ship-option input { accent-color: var(--or-700); }
+.store .choice-btn[aria-pressed="true"] { border-color: var(--or-500); background: var(--or-50); }
 .store .option-thumb-btn.active { border-color: var(--or-500); }
 .store .img-placeholder { background: linear-gradient(135deg, var(--or-50), var(--or-100)); color: var(--or-700); }
 @media (max-width: 560px) {

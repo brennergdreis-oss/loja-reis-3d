@@ -98,7 +98,7 @@ export default function CheckoutPage() {
       cep: ship?.cep ?? cep,
       entrega: st!.frete ? ship!.id : 'a_combinar',
       pagamento: pay,
-      itens: cart.items.map(i => ({ product_id: i.product_id, qty: i.qty, option: i.option, note: i.note })),
+      itens: cart.items.map(i => ({ product_id: i.product_id, qty: i.qty, option: i.option, option2: i.option2 ?? null, note: i.note })),
     } })
     const r = data as { ok: boolean; error?: string; token?: string; link?: string | null; frete_mudou?: boolean } | null
     if (err || !r) { setBusy(false); return setError('Não consegui registrar o pedido agora. Tente de novo em instantes.') }
@@ -188,7 +188,8 @@ export default function CheckoutPage() {
             {cart.items.map(i => (
               <li key={i.key}>
                 <span>{i.qty}x {i.name}
-                  {i.option && <span className="muted small"> · {i.option}</span>}
+                  {i.option && <span className="muted small"> · {i.option2 && i.option_label ? `${i.option_label}: ` : ''}{i.option}</span>}
+                  {i.option2 && <span className="muted small"> · {i.option2_label ? `${i.option2_label}: ` : ''}{i.option2}</span>}
                   {i.note && <span className="muted small"> · {i.note}</span>}</span>
                 <strong>{money(i.qty * i.price)}</strong>
               </li>

@@ -11,7 +11,7 @@ import { useToast } from '../components/Toast'
 export interface ConvOrder { id: string; number: number; total: number; paid: number; status: OrderStatus; bot: boolean }
 
 /** product_id: id do catálogo, 'avulso' (item personalizado) ou '' (ainda não escolhido) */
-interface Line { key: number; product_id: string; name: string; option: string; note: string; qty: string; price: string }
+interface Line { key: number; product_id: string; name: string; option: string; option2: string; note: string; qty: string; price: string }
 type Delivery = 'envio' | 'motoboy' | 'retirada' | 'a_combinar'
 type Pay = 'link' | 'pix' | 'combinar'
 interface Charge { number: number; text: string; code: string | null }
@@ -26,7 +26,7 @@ const PAY: Record<Pay, [string, string]> = {
 }
 const EMPTY_ADDR = { cep: '', rua: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '' }
 let lineKey = 0
-const newLine = (): Line => ({ key: ++lineKey, product_id: '', name: '', option: '', note: '', qty: '1', price: '' })
+const newLine = (): Line => ({ key: ++lineKey, product_id: '', name: '', option: '', option2: '', note: '', qty: '1', price: '' })
 const round = (n: number) => Math.round(n * 100) / 100
 const brNumber = (n: number | string) => String(n).replace('.', ',')
 
@@ -143,9 +143,10 @@ export function ConversaPedido({ conv, open, orders, onChanged }: {
       if (!l.product_id) return `Escolha o produto${pos}.`
       if (!l.name.trim()) return `Informe o nome${pos}.`
       if (p?.option_values?.length && !l.option) return `Escolha ${(p.option_label || 'a opção').toLowerCase()}${pos}.`
+      if (p?.option2_values?.length && !l.option2) return `Escolha ${(p.option2_label || 'a segunda opção').toLowerCase()}${pos}.`
       if (!(q > 0)) return `Quantidade inválida${pos}.`
       if (!l.price.trim() || !(price >= 0)) return `Valor inválido${pos}.`
-      const description = [l.option && `${p?.option_label || 'Opção'}: ${l.option}`, l.note.trim() && `${p?.note_label || 'Observação'}: ${l.note.trim()}`].filter(Boolean).join(' · ')
+      const description = [l.option && `${p?.option_label || 'Opção'}: ${l.option}`, l.option2 && `${p?.option2_label || 'Opção'}: ${l.option2}`, l.note.trim() && `${p?.note_label || 'Observação'}: ${l.note.trim()}`].filter(Boolean).join(' · ')
       items.push({ product_id: p?.id ?? null, name: l.name.trim(), description: description || null, quantity: q, unit_price: round(price) })
     }
     if (!(disc >= 0)) return 'Desconto inválido.'
@@ -296,8 +297,8 @@ export function ConversaPedido({ conv, open, orders, onChanged }: {
                 <label>Produto{lines.length > 1 ? ` ${n + 1}` : ''}
                   <select value={l.product_id} onChange={e => {
                     const np = products.find(x => x.id === e.target.value)
-                    setLine(l.key, np ? { product_id: np.id, name: np.name, price: brNumber(Number(np.price).toFixed(2)), option: '', note: '' }
-                      : { product_id: e.target.value, name: '', option: '', note: '', price: '' })
+                    setLine(l.key, np ? { product_id: np.id, name: np.name, price: brNumber(Number(np.price).toFixed(2)), option: '', option2: '', note: '' }
+                      : { product_id: e.target.value, name: '', option: '', option2: '', note: '', price: '' })
                   }}>
                     <option value="">Escolha...</option>
                     {products.map(x => <option key={x.id} value={x.id}>{x.name} ({money(x.price)}){x.published ? '' : ' · fora da loja'}</option>)}
@@ -308,6 +309,11 @@ export function ConversaPedido({ conv, open, orders, onChanged }: {
                   <select value={l.option} onChange={e => setLine(l.key, { option: e.target.value })}>
                     <option value="">Escolha...</option>
                     {p.option_values.map(o => <option key={o}>{o}</option>)}
+                  </select></label>}
+                {!!p?.option2_values?.length && <label>{p.option2_label || 'Opção'}
+                  <select value={l.option2} onChange={e => setLine(l.key, { option2: e.target.value })}>
+                    <option value="">Escolha...</option>
+                    {p.option2_values.map(o => <option key={o}>{o}</option>)}
                   </select></label>}
                 {l.product_id && <label>{p?.note_label || 'Observação'}<input value={l.note} onChange={e => setLine(l.key, { note: e.target.value })} /></label>}
                 <div className="conv-order-pair">

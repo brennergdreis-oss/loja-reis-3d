@@ -5,6 +5,8 @@ export interface Product {
   makerworld_url: string | null; image_path: string | null; created_at: string; updated_at: string
   /** escolha do cliente (ex.: "Clube"); vazio = produto sem escolha */
   option_label?: string | null; option_values?: string[] | null; option_images?: Record<string, string> | null
+  /** segunda escolha, feita depois da primeira (ex.: "Cor da faixa"); vazio = não tem */
+  option2_label?: string | null; option2_values?: string[] | null
   /** campo de observação para o cliente (ex.: "Nome para personalizar"); null = não pede */
   note_label?: string | null
   /** peça embalada, para o frete (opcionais) */
