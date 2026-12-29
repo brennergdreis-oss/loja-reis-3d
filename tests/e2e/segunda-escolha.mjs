@@ -9,7 +9,7 @@ const foto = process.env.FOTO && fs.existsSync(process.env.FOTO) ? fs.readFileSy
 const base = { published: true, available: false, category_id: null, option_images: {}, option2_label: null, option2_values: [], note_label: null }
 const trofeu = { ...base, id: 'p1', name: 'Troféu Kimono de Jiu-Jitsu', slug: 'trofeu', price: 99.9, image_path: foto ? 'trofeu.jpg' : null,
   description: 'Troféu em formato de kimono de jiu-jitsu, impresso em 3D, com faixa amarrada e base.',
-  option_label: 'Cor do kimono', option_values: ['Azul', 'Branco', 'Preto'], option2_label: 'Cor da faixa', option2_values: ['Branca', 'Azul', 'Roxa', 'Marrom', 'Preta'] }
+  option_label: 'Cor do kimono', option_values: ['Azul', 'Branco', 'Preto'], option2_label: 'Cor da faixa', option2_values: ['Branca', 'Azul', 'Roxa', 'Marrom', 'Preta'], note_label: 'Nome para personalizar o troféu' }
 const caneca = { ...base, id: 'p2', name: 'Caneca', slug: 'caneca', price: 110.9, image_path: null, description: null,
   option_label: 'Clube', option_values: ['Cruzeiro', 'Flamengo'], option_images: { Cruzeiro: 'a.jpg' }, note_label: 'Nome para personalizar a caneca' }
 let checkout = null
@@ -42,7 +42,7 @@ try {
   const add = page.getByRole('button', { name: 'Adicionar ao carrinho' })
   await page.goto(BASE + '/produto/trofeu'); await kimono.waitFor()
   ok((await kimono.getByRole('button').allTextContents()).join() === 'Azul,Branco,Preto', 'kimono azul, branco e preto em botões')
-  ok(await faixa.count() === 0 && await page.getByPlaceholder('Escreva aqui').count() === 0, 'faixa só depois do kimono, e nada para escrever')
+  ok(await faixa.count() === 0, 'faixa só depois do kimono')
   await add.click()
   ok(await page.getByText('Escolha a cor do kimono para fazer o pedido.').isVisible(), 'sem kimono não entra no carrinho')
   await kimono.getByRole('button', { name: 'Azul' }).click()
@@ -51,9 +51,13 @@ try {
   await add.click()
   ok(await page.getByText('Escolha a cor da faixa para fazer o pedido.').isVisible(), 'sem faixa não entra no carrinho')
   await faixa.getByRole('button', { name: 'Roxa' }).click()
+  await add.click()
+  ok(await page.getByText('Escreva o nome ou marque "Sem nome"').isVisible(), 'pede o nome ou "Sem nome"')
+  await page.getByLabel(/Nome para personalizar/).fill('Mestre João')
   await page.screenshot({ path: shots + '/trofeu-cores.png' })
   await add.click(); await page.getByText('Produto adicionado ao carrinho').waitFor()
   await faixa.getByRole('button', { name: 'Preta' }).click()
+  await page.getByLabel('Sem nome').check()
   await page.getByRole('button', { name: 'Comprar agora' }).click()
   await page.getByText('Cor da faixa: Preta').waitFor()
   ok(await page.getByText('Cor do kimono: Azul').count() === 2 && await page.getByText('Cor da faixa: Roxa').count() === 1, 'faixas diferentes viram linhas diferentes no carrinho')
@@ -62,7 +66,7 @@ try {
   await page.getByLabel('CEP').fill('30140000'); await page.getByLabel('Rua / avenida').fill('Rua X'); await page.getByLabel('Número').fill('1')
   await page.getByLabel('Bairro').fill('Centro'); await page.getByLabel('Cidade').fill('BH'); await page.getByLabel('Estado (UF)').fill('MG')
   await page.getByRole('button', { name: /Fazer pedido/ }).click(); await page.getByText('parou no teste').waitFor()
-  ok(checkout.itens.map(i => `${i.option}/${i.option2}`).join() === 'Azul/Roxa,Azul/Preta', 'as duas cores vão no pedido')
+  ok(checkout.itens.map(i => `${i.option}/${i.option2}/${i.note}`).join() === 'Azul/Roxa/Mestre João,Azul/Preta/Sem nome', 'as duas cores e o nome vão no pedido')
 
   // item de antes da mudança (cor escrita à mão) sai do carrinho com aviso
   await page.evaluate(() => localStorage.setItem('reis3d-carrinho', JSON.stringify([{ key: 'x', product_id: 'p1', slug: 'trofeu', name: 'Troféu', price: 99.9, image_path: null, option_label: null, option: null, note_label: 'Cores', note: 'azul', qty: 1 }])))
