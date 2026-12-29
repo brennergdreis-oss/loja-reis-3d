@@ -7,6 +7,7 @@ import { invalidateStoreSettings } from '../lib/useStoreSettings'
 import InstagramSettings from './InstagramSettings'
 import ShippingSettings from './ShippingSettings'
 import PaymentSettings from './PaymentSettings'
+import PixelSettings from './PixelSettings'
 
 type Form = Record<string, string>
 
@@ -84,5 +85,6 @@ export default function SettingsAdmin() {
     </form>
     <PaymentSettings />
     <ShippingSettings />
+    <PixelSettings />
   </>)
 }

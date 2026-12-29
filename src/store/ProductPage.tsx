@@ -7,6 +7,7 @@ import { ProductImage } from '../components/ProductImage'
 import { useStoreSettings } from '../lib/useStoreSettings'
 import Reviews from './Reviews'
 import { MAX_QTY, useCart } from '../lib/cart'
+import { trackAddToCart, trackView } from '../lib/metaPixel'
 
 /** Vai escrito no pedido, para a produção saber que não foi esquecimento. */
 const NO_NAME = 'Sem nome'
@@ -33,6 +34,7 @@ export default function ProductPage() {
       .then(async ({ data, error }) => {
         if (error) { setError(friendlyError(error)); return }
         setP(data as Product | null)
+        if (data) trackView({ product_id: data.id, qty: 1, price: Number(data.price) })
         if (data?.category_id) {
           const c = await supabase.from('categories').select('*').eq('id', data.category_id).maybeSingle()
           setCat((c.data as Category) ?? null)
@@ -65,6 +67,7 @@ export default function ProductPage() {
       option_label: options.length ? label : null, option: choice || null,
       note_label: p!.note_label ?? null, note: p!.note_label ? noteValue : null,
     }, qty)
+    trackAddToCart({ product_id: p!.id, qty, price: Number(p!.price) })
     return true
   }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import type { StoreSettings } from './types'
+import { configurePixel } from './metaPixel'
 
 const FALLBACK: StoreSettings = {
   id: 1, store_name: 'Loja Reis 3D', company_name: 'Reis Impressão 3D',
@@ -14,7 +15,7 @@ export function useStoreSettings(): StoreSettings {
   useEffect(() => {
     if (cache) return
     supabase.from('store_settings').select('*').eq('id', 1).maybeSingle().then(({ data }) => {
-      if (data) { cache = data as StoreSettings; setS(cache) }
+      if (data) { cache = data as StoreSettings; configurePixel(cache.meta_pixel_id ?? null); setS(cache) }
     })
   }, [])
   return s

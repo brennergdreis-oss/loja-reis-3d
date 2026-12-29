@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { formatPhone, money, waLink } from '../lib/format'
 import { pixPayload } from '../lib/pix'
 import { useStoreSettings } from '../lib/useStoreSettings'
+import { trackPurchase } from '../lib/metaPixel'
 import { rememberOrder } from '../lib/myOrders'
 import { OrderTimeline, type Andamento } from './OrderTimeline'
 
@@ -42,6 +43,7 @@ export default function OrderPage() {
       setP(r)
       if (r.ok && token) rememberOrder({ token, pedido: r.pedido, criado: r.criado, total: Number(r.total) })
       paid = r.ok && Number(r.saldo) <= 0
+      if (paid && token) trackPurchase(token, r.pedido, Number(r.total))
       // enquanto falta pagar, confere de novo (o Mercado Pago avisa em segundos)
       if (r.ok && !paid) timer = setTimeout(load, r.pagamento === 'mercadopago' ? 5000 : 20000)
     }

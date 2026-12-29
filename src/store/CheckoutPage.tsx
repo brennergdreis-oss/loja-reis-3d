@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { money } from '../lib/format'
 import { useStoreSettings } from '../lib/useStoreSettings'
 import { shipPriceLabel, useCart } from '../lib/cart'
+import { expectPurchase, trackCheckout } from '../lib/metaPixel'
 import { useShipping } from '../lib/useShipping'
 import { ShipOptions } from './ShipOptions'
 
@@ -33,6 +34,7 @@ export default function CheckoutPage() {
   const frete = useShipping(cart.items, { autoQuote: true })
   const { cep, setCep, calcFrete, quoting, quoteError, validQuote, ship } = frete
   const filledCep = useRef('')
+  const tracked = useRef(false)
 
   useEffect(() => { document.title = `Finalizar compra | ${s.store_name}` }, [s])
   useEffect(() => {
@@ -42,6 +44,12 @@ export default function CheckoutPage() {
       if (d) setPay(d.mercadopago ? 'mercadopago' : d.pix ? 'pix' : null)
     })
   }, [])
+
+  useEffect(() => {
+    if (!st?.enabled || tracked.current || cart.items.length === 0) return
+    tracked.current = true
+    trackCheckout(cart.items)
+  }, [st, cart.items])
 
   // Preenche rua, bairro e cidade pelo CEP (ViaCEP). Se falhar, o cliente digita.
   useEffect(() => {
@@ -99,6 +107,7 @@ export default function CheckoutPage() {
       if (r.frete_mudou) calcFrete()
       return setError(r.error ?? 'Confira os dados.')
     }
+    if (r.token) expectPurchase(r.token, cart.items)
     cart.clear()
     // Vai para a página do pedido (não direto ao Mercado Pago): o pagamento abre em outra aba e
     // esta página mostra a confirmação sozinha quando o cliente volta.
