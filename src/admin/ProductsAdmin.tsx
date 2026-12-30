@@ -13,12 +13,12 @@ type Draft = {
   available: boolean; published: boolean; makerworld_url: string; image_path: string | null
   filaments: { filament_id: string; grams: string }[]
   parts: { id?: string; name: string; filament_id: string }[]
-  option_label: string; option2_label: string; option2_values: string; note_label: string
+  option_label: string; option2_label: string; option2_values: string; note_label: string; version_of: string; version_label: string
   ship: { weight: string; length: string; width: string; height: string }
   options: { name: string; image_path: string | null; file?: File; preview?: string }[]
   real: { path: string | null; option: string; file?: File; preview?: string }[]
 }
-const empty: Draft = { name: '', description: '', price: '', category_id: '', available: true, published: true, makerworld_url: '', image_path: null, filaments: [], parts: [], option_label: '', option2_label: '', option2_values: '', note_label: '', ship: { weight: '', length: '', width: '', height: '' }, options: [], real: [] }
+const empty: Draft = { name: '', description: '', price: '', category_id: '', available: true, published: true, makerworld_url: '', image_path: null, filaments: [], parts: [], option_label: '', option2_label: '', option2_values: '', note_label: '', version_of: '', version_label: '', ship: { weight: '', length: '', width: '', height: '' }, options: [], real: [] }
 
 export default function ProductsAdmin() {
   const toast = useToast()
@@ -99,6 +99,7 @@ export default function ProductsAdmin() {
                 <button className={`tag ${p.published ? 'tag-blue' : 'tag-muted'}`} onClick={() => quickToggle(p, 'published')} title="Mostrar/ocultar na loja">
                   {p.published ? 'Na loja' : 'Oculto'}</button>
                 {(p.option_values?.length ?? 0) > 0 && <span className="tag tag-blue" style={{ cursor: 'default' }} title={p.option_values!.join(', ')}>{p.option_values!.length} opções de {(p.option_label ?? '').toLowerCase()}</span>}
+                {p.version_label && <span className="tag tag-blue" style={{ cursor: 'default' }}>Versão {p.version_label}</span>}
                 {(() => {
                   const n = parts.filter(x => x.product_id === p.id).length
                   return n > 0 ? <span className="tag tag-blue" style={{ cursor: 'default' }} title={parts.filter(x => x.product_id === p.id).map(x => x.name).join(', ')}>{n} partes</span> : null
@@ -117,7 +118,7 @@ export default function ProductsAdmin() {
                 makerworld_url: p.makerworld_url ?? '', image_path: p.image_path,
                 filaments: recipes.filter(r => r.product_id === p.id).map(r => ({ filament_id: r.filament_id, grams: String(r.grams).replace('.', ',') })),
                 parts: parts.filter(x => x.product_id === p.id).map(x => ({ id: x.id, name: x.name, filament_id: x.filament_id ?? '' })),
-                option_label: p.option_label ?? '', option2_label: p.option2_label ?? '', option2_values: (p.option2_values ?? []).join(', '), note_label: p.note_label ?? '',
+                option_label: p.option_label ?? '', option2_label: p.option2_label ?? '', option2_values: (p.option2_values ?? []).join(', '), note_label: p.note_label ?? '', version_of: p.version_of ?? '', version_label: p.version_label ?? '',
                 ship: { weight: p.ship_weight_g?.toString() ?? '', length: p.ship_length_cm?.toString().replace('.', ',') ?? '', width: p.ship_width_cm?.toString().replace('.', ',') ?? '', height: p.ship_height_cm?.toString().replace('.', ',') ?? '' },
                 options: (p.option_values ?? []).map(name => ({ name, image_path: p.option_images?.[name] ?? null })),
                 real: (p.real_photos ?? []).map(x => ({ path: x.path, option: x.option ?? '' })),
@@ -130,14 +131,14 @@ export default function ProductsAdmin() {
         ))}
       </div>
       {igProduct && <InstagramPublish product={igProduct.product} mode={igProduct.mode} onClose={() => setIgProduct(null)} />}
-      {editing && <ProductForm draft={editing} categories={categories} filaments={filaments} onClose={() => setEditing(null)}
+      {editing && <ProductForm draft={editing} products={products ?? []} categories={categories} filaments={filaments} onClose={() => setEditing(null)}
         onSaved={() => { setEditing(null); load() }} />}
     </section>
   )
 }
 
-function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
-  draft: Draft; categories: Category[]; filaments: FilamentV[]; onClose: () => void; onSaved: () => void
+function ProductForm({ draft, products, categories, filaments, onClose, onSaved }: {
+  draft: Draft; products: Product[]; categories: Category[]; filaments: FilamentV[]; onClose: () => void; onSaved: () => void
 }) {
   const toast = useToast()
   const [d, setD] = useState<Draft>(draft)
@@ -175,6 +176,7 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
     if (!!opts2.length !== !!opt2Label) return setError('Na segunda escolha, preencha o que o cliente escolhe e as opções, ou deixe os dois vazios.')
     if (opts2.length && !opts.length) return setError('A segunda escolha só funciona junto com a primeira.')
     if (opts2.length && opt2Label.toLowerCase() === optLabel.toLowerCase()) return setError('Dê nomes diferentes para as duas escolhas.')
+    if (d.version_of && !d.version_label.trim()) return setError('Dê o nome desta versão (ex.: Completo).')
     const shipNum = (v: string, max: number) => { if (!v.trim()) return null; const n = parseNumber(v); return Number.isNaN(n) || n <= 0 || n > max ? NaN : n }
     const ship = { weight: shipNum(d.ship.weight, 30000), length: shipNum(d.ship.length, 100), width: shipNum(d.ship.width, 100), height: shipNum(d.ship.height, 100) }
     if (Object.values(ship).some(v => Number.isNaN(v))) return setError('Peso (até 30000 g) ou medidas (até 100 cm) da embalagem inválidos.')
@@ -221,6 +223,7 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
         makerworld_url: mw || null, image_path,
         option_label: opts.length ? optLabel : null, option_values: opts.map(o => o.name), option_images: optionImages,
         option2_label: opts2.length ? opt2Label : null, option2_values: opts2, note_label: d.note_label.trim() || null,
+        version_of: d.version_of || null, version_label: d.version_label.trim() || null,
         ship_weight_g: ship.weight == null ? null : Math.round(ship.weight),
         ship_length_cm: ship.length, ship_width_cm: ship.width, ship_height_cm: ship.height,
       }
@@ -340,6 +343,19 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
           <label style={{ marginTop: 12 }}>Observação do cliente (opcional)<input placeholder="Ex.: Nome para personalizar a caneca" value={d.note_label} onChange={e => set('note_label', e.target.value)} /></label>
           <p className="muted small">Se preencher, a página do produto mostra um campo com esse título para o cliente escrever (ex.: o nome dele), e o texto vai na mensagem do WhatsApp.</p>
           <p className="muted small">Com "Várias fotos de uma vez", cada foto vira uma opção com o nome tirado do arquivo (confira os nomes antes de salvar).</p>
+        </fieldset>
+        <fieldset className="panel">
+          <legend>Versões com preços diferentes (opcional)</legend>
+          <p className="muted small" style={{ marginTop: 0 }}>Ex.: Simples e Completo. Cadastre cada versão como um produto, com a foto e o preço dela. No principal, preencha só o nome da versão; nas outras, escolha também o principal. Na loja aparece um produto só, com um botão para cada versão.</p>
+          <div className="form-grid">
+            <label>Nome desta versão<input placeholder="Ex.: Completo" value={d.version_label} onChange={e => set('version_label', e.target.value)} /></label>
+            <label>É outra versão de
+              <select value={d.version_of} onChange={e => set('version_of', e.target.value)}>
+                <option value="">Nenhum (é o principal)</option>
+                {products.filter(x => x.id !== d.id && !x.version_of).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </label>
+          </div>
         </fieldset>
         <fieldset className="panel">
           <legend>Fotos reais da peça (opcional)</legend>

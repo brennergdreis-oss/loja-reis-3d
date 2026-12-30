@@ -38,19 +38,25 @@ export default function Catalog() {
     }).catch(e => setError(friendlyError(e)))
   }, [])
 
+  // Versões do mesmo produto (ex.: Simples e Completo) aparecem num cartão só, o do principal.
+  const cards = useMemo(() => {
+    const ids = new Set((products ?? []).map(p => p.id))
+    return (products ?? []).filter(p => !p.version_of || !ids.has(p.version_of))
+      .map(p => ({ p, versions: [p, ...(products ?? []).filter(v => v.version_of === p.id)] }))
+  }, [products])
+
   const filtered = useMemo(() => {
-    if (!products) return []
     const term = normalizeSearch(q)
     const catId = categories.find(c => c.slug === cat)?.id
-    return products.filter(p =>
+    return cards.filter(({ p, versions }) =>
       (!cat || p.category_id === catId) &&
-      (!term || normalizeSearch(`${p.name} ${p.description ?? ''}`).includes(term)))
-  }, [products, categories, q, cat])
+      (!term || versions.some(v => normalizeSearch(`${v.name} ${v.description ?? ''}`).includes(term))))
+  }, [cards, categories, q, cat])
 
   const usedCats = categories.filter(c => products?.some(p => p.category_id === c.id))
   // vitrine do topo: um produto com foto de cada categoria (até 3)
   const showcase = useMemo(() => {
-    const withPhoto = (products ?? []).filter(p => p.image_path)
+    const withPhoto = cards.map(c => c.p).filter(p => p.image_path)
     const picked: Product[] = []
     for (const c of usedCats) {
       const p = withPhoto.find(x => x.category_id === c.id)
@@ -59,7 +65,7 @@ export default function Catalog() {
     }
     for (const p of withPhoto) { if (picked.length >= 3) break; if (!picked.includes(p)) picked.push(p) }
     return picked
-  }, [products, usedCats])
+  }, [cards, usedCats])
 
   function setParam(k: string, v: string) {
     const next = new URLSearchParams(params)
@@ -133,7 +139,7 @@ export default function Catalog() {
         )}
 
         <div className="grid">
-          {filtered.map(p => (
+          {filtered.map(({ p, versions }) => (
             <Link key={p.id} to={`/produto/${p.slug}`} className="card product-card">
               <div className="product-thumb">
                 <ProductImage path={p.image_path} alt={p.name} />
@@ -142,7 +148,7 @@ export default function Catalog() {
               <div className="product-info">
                 <h3>{p.name}</h3>
                 <div className="product-foot">
-                  <span className="price">{money(p.price)}</span>
+                  <span className="price">{versions.some(v => Number(v.price) !== Number(p.price)) && <small>a partir de </small>}{money(Math.min(...versions.map(v => Number(v.price))))}</span>
                   <span className="see" aria-hidden="true">Ver →</span>
                 </div>
               </div>

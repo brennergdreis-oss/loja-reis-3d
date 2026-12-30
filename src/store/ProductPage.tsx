@@ -18,6 +18,7 @@ export default function ProductPage() {
   const s = useStoreSettings()
   const [p, setP] = useState<Product | null | undefined>(undefined)
   const [cat, setCat] = useState<Category | null>(null)
+  const [versions, setVersions] = useState<Product[]>([])
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [choice, setChoice] = useState('')
@@ -33,16 +34,28 @@ export default function ProductPage() {
   const navigate = useNavigate()
 
   useEffect(() => {
+    let live = true
     supabase.from('products').select('*').eq('slug', slug ?? '').eq('published', true).maybeSingle()
       .then(async ({ data, error }) => {
+        if (!live) return
         if (error) { setError(friendlyError(error)); return }
-        setP(data as Product | null)
+        const prod = data as Product | null
+        setP(prod); setAdded(false)
+        // Ao trocar de versão, mantém as escolhas que a nova versão também tem.
+        setChoice(c => prod?.option_values?.includes(c) ? c : '')
+        setChoice2(c => prod?.option2_values?.includes(c) ? c : '')
         if (data) trackView({ product_id: data.id, qty: 1, price: Number(data.price) })
         if (data?.category_id) {
           const c = await supabase.from('categories').select('*').eq('id', data.category_id).maybeSingle()
-          setCat((c.data as Category) ?? null)
+          if (live) setCat((c.data as Category) ?? null)
         }
+        if (prod?.version_label) {
+          const root = prod.version_of ?? prod.id
+          const v = await supabase.from('products').select('*').eq('published', true).or(`id.eq.${root},version_of.eq.${root}`).order('price')
+          if (live) setVersions((v.data as Product[] | null) ?? [])
+        } else setVersions([])
       })
+    return () => { live = false }
   }, [slug])
 
   useEffect(() => { if (p) document.title = `${p.name} | ${s.store_name}` }, [p, s])
@@ -103,6 +116,18 @@ export default function ProductPage() {
           <h1>{p.name}</h1>
           <div className="price big">{money(p.price)}</div>
           <span className={`badge ${p.available ? 'badge-green' : 'badge-muted'}`}>{p.available ? 'Disponível' : 'Sob encomenda'}</span>
+          {versions.length > 1 && versions.some(v => v.id === p.id) && (
+            <fieldset className="choice-pick">
+              <legend>Escolha a versão</legend>
+              <div className="choice-btns">
+                {versions.map(v => (
+                  <button type="button" key={v.id} className="choice-btn" aria-pressed={v.id === p.id}
+                    onClick={() => { if (v.id !== p.id) navigate(`/produto/${v.slug}`, { replace: true, preventScrollReset: true }) }}>
+                    {v.version_label || v.name} · {money(v.price)}
+                  </button>))}
+              </div>
+            </fieldset>
+          )}
           {p.description && <p className="description">{p.description}</p>}
           {options.length > 0 && asButtons && (
             <ChoiceButtons title={pickLabel} options={options} value={choice} error={needChoice}

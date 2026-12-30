@@ -8,6 +8,8 @@ export interface Product {
   real_photos?: { path: string; option?: string | null }[] | null
   /** segunda escolha, feita depois da primeira (ex.: "Cor da faixa"); vazio = não tem */
   option2_label?: string | null; option2_values?: string[] | null
+  /** versão com outro preço (ex.: "Completo"): aponta para o produto principal; version_label é o nome no botão */
+  version_of?: string | null; version_label?: string | null
   /** campo de observação para o cliente (ex.: "Nome para personalizar"); null = não pede */
   note_label?: string | null
   /** peça embalada, para o frete (opcionais) */
