@@ -11,7 +11,10 @@ export interface CarouselProduct {
   name: string; slug: string; price: number; available: boolean; image_path: string | null
   category: { name: string; sort_order: number | null } | null
   option_label?: string | null; option_values?: string[] | null; option_images?: Record<string, string> | null
+  /** fotos de peças que já saíram da loja; option = a opção que aparece na foto (ex.: o clube), se houver */
+  real_photos?: RealPhoto[] | null
 }
+export interface RealPhoto { path: string; option?: string | null }
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
@@ -20,7 +23,7 @@ const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').t
 export async function loadCarouselProducts(env: Env): Promise<CarouselProduct[]> {
   const base = env.SUPABASE_URL || SUPA_URL
   const key = env.SUPABASE_KEY || SUPA_KEY
-  const r = await fetch(`${base}/rest/v1/products?select=name,slug,price,available,image_path,option_label,option_values,option_images,category:categories(name,sort_order)&published=eq.true&image_path=not.is.null&order=name`,
+  const r = await fetch(`${base}/rest/v1/products?select=name,slug,price,available,image_path,option_label,option_values,option_images,real_photos,category:categories(name,sort_order)&published=eq.true&image_path=not.is.null&order=name`,
     { headers: { apikey: key, Authorization: `Bearer ${key}` } })
   if (!r.ok) throw new HttpError(502, `Banco: ${r.status}`)
   const list = await r.json() as CarouselProduct[]
@@ -230,6 +233,22 @@ export function optionPhotoPayload(env: Env, to: string, p: CarouselProduct, val
   return {
     messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'image',
     image: { link: imageUrl(env, path), caption: `${p.name}: *${value}*`.slice(0, 1024) },
+  }
+}
+
+/** Foto real da opção que o cliente escolheu; sem ela, uma sem opção definida. Nunca a de outra opção (ex.: o clube rival). */
+export function pickRealPhoto(p: CarouselProduct, option: string): RealPhoto | null {
+  const photos = (p.real_photos ?? []).filter(x => x?.path)
+  return photos.find(x => x.option && norm(x.option) === norm(option)) ?? photos.find(x => !x.option) ?? null
+}
+
+export function realPhotoPayload(env: Env, to: string, p: CarouselProduct, photo: RealPhoto, instagram: string) {
+  return {
+    messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'image',
+    image: {
+      link: imageUrl(env, photo.path),
+      caption: `Foto real, feita aqui na loja 📸${photo.option ? `\n${p.name}: ${photo.option}` : ''}\nMais fotos no Instagram: @${instagram}`.slice(0, 1024),
+    },
   }
 }
 

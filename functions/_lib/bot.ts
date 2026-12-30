@@ -3,7 +3,7 @@ import { rpc, sendDocument, sendText } from './whatsapp'
 import {
   MENU_PDF, MORE_RE, OTHER_CATEGORIES, carouselPayload, categories, categoryPages, findCategory,
   findAdTarget, findOption, findProduct, loadCarouselProducts, menuPayload, moreButtonsPayload, moreOptionsPayload, optionPages,
-  optionPhotoPayload, optionsCarouselPayload, optionsWithPhoto, sendPayload, singlePayload, type CarouselProduct,
+  optionPhotoPayload, optionsCarouselPayload, pickRealPhoto, realPhotoPayload, optionsWithPhoto, sendPayload, singlePayload, type CarouselProduct,
 } from './carrossel'
 import { posVendaPrompt, posVendaReply, type PosVenda } from './posVenda'
 import type { Env } from './supa'
@@ -47,6 +47,8 @@ export const CAROUSEL_NOTE = '[Produtos enviados em carrossel'
 export const MENU_NOTE = '[Menu de categorias enviado]'
 /** Marca gravada quando o robô manda o PIX copia e cola. */
 export const PIX_NOTE = '[PIX copia e cola enviado]'
+/** Marca gravada quando o robô manda a foto de uma peça pronta de verdade (uma vez por conversa). */
+export const REAL_PHOTO_NOTE = '[Foto real enviada'
 /** Na nota do carrossel de opções: "[Produtos enviados em carrossel: opções de Caneca 1/2]". */
 const OPTIONS_PREFIX = 'opções de '
 
@@ -71,7 +73,7 @@ const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curren
 export function buildSystem(ctx: Pick<BotContext, 'store' | 'pix' | 'catalog' | 'bot_instructions' | 'mercadopago'>): string {
   const store = ctx.store
   const catalog = ctx.catalog.map(p =>
-    `### ${p.nome}\n- Preço: ${brl(Number(p.preco))}\n- ${p.disponivel ? 'Pronta entrega' : 'Sob encomenda (produzido depois do pedido; pode vender normalmente)'}`
+    `### ${p.nome}\n- Preço: ${brl(Number(p.preco))}\n- ${p.observacao ? 'Personalizado: produzido depois do pagamento, com o que o cliente pedir (não diga "pronta entrega")' : p.disponivel ? 'Pronta entrega' : 'Sob encomenda (produzido depois do pedido; pode vender normalmente)'}`
     + `${p.categoria ? `\n- Categoria: ${p.categoria}` : ''}`
     + `${p.escolha ? `\n- O cliente escolhe ${p.escolha.o_cliente_escolhe}: ${p.escolha.opcoes.join(', ')}` : ''}`
     + `${p.escolha2 ? `\n- E depois escolhe ${p.escolha2.o_cliente_escolhe}: ${p.escolha2.opcoes.join(', ')}` : ''}`
@@ -91,21 +93,31 @@ O dono é o Brenner, que faz o atendimento humano.${store?.tagline ? `\nSlogan: 
 - Quem chega pelo WhatsApp compra TUDO aqui na conversa: não mande o cliente para o site nem mande links do site (só se ele pedir o site). Quando ele perguntar sobre um produto, diga o preço e o essencial da descrição.
 - Vitrine: a loja mostra os produtos aqui no WhatsApp por um menu de categorias (${[...new Set(ctx.catalog.map(p => p.categoria).filter(Boolean))].join(', ')}); o cliente toca numa categoria e recebe os produtos dela em cartões que passa para o lado (foto, nome, preço e um botão com o nome do produto para escolher), com "Ver mais" quando há mais de 10. Os toques no menu são atendidos sozinhos, sem você. Se o cliente pedir para ver os produtos, o catálogo ou "o que vocês têm", preencha mostrar_produtos com "todos" (vai o menu). Se ele já disser o que procura e isso for uma categoria, preencha com o nome exato dela (vão direto os cartões dela). Caso contrário, mostrar_produtos = "". O menu ou os cartões vão logo DEPOIS da sua resposta: diga algo curto como "Olha aqui embaixo 👇", sem listar os produtos no texto.
 - Catálogo em PDF: também existe, atualizado todo dia. Só marque enviar_catalogo = true se o cliente pedir PDF ou arquivo. Nunca diga que não tem catálogo.
-- Opções com foto: alguns produtos têm uma foto de cada opção (lista "Produtos com foto de cada opção" no fim). Quando o cliente quiser um desses e ainda não tiver escolhido a opção, preencha mostrar_opcoes com o nome exato do produto: vai logo depois da sua resposta um carrossel com a foto de cada opção, e ele toca na que quer (diga para escolher ali embaixo, sem listar as opções). Quando ele escolher a opção (tocando ou escrevendo), preencha foto_da_escolha com o produto e a opção exatos: a foto daquele modelo vai logo ANTES da sua resposta; peça para ele conferir se é esse o modelo e continue a venda (nome, quantidade...). Nos outros casos, mostrar_opcoes = "" e foto_da_escolha com os dois "".
-- Escolha pelo cartão: quando o cliente toca no botão de um cartão, a mensagem dele é o nome do produto (às vezes cortado em 20 letras). Entenda como "quero este produto": confirme o produto e o preço, pergunte a quantidade (e a escolha ou observação, se o produto pede) e se quer mais alguma coisa. Quando ele disser que é só isso, siga para "Fechar a venda" abaixo.
+- Opções com foto: alguns produtos têm uma foto de cada opção (lista "Produtos com foto de cada opção" no fim). Quando o cliente quiser um desses e ainda não tiver escolhido a opção, preencha mostrar_opcoes com o nome exato do produto: vai logo depois da sua resposta um carrossel com a foto de cada opção, e ele toca na que quer (diga para escolher ali embaixo, sem listar as opções). Quando ele escolher a opção (tocando ou escrevendo), preencha foto_da_escolha com o produto e a opção exatos: a foto daquele modelo vai logo ANTES da sua resposta; não peça para conferir; faça só a próxima pergunta da venda (veja "Como vender"). Nos outros casos, mostrar_opcoes = "" e foto_da_escolha com os dois "".
+- Escolha pelo cartão: quando o cliente toca no botão de um cartão, a mensagem dele é o nome do produto (às vezes cortado em 20 letras). Entenda como "quero este produto": confirme o produto e siga os passos de "Como vender" abaixo.
 - Para comprar, o caminho é aqui no WhatsApp: você monta o pedido com o cliente, pede os dados e o endereço, calcula o frete, registra o pedido e manda o pagamento, como em "Fechar a venda". Durante o fechamento não mande links${mp ? ', a não ser o link de pagamento do cartão quando o cliente pedir cartão' : ''}.
 ${mp
   ? '- Pagamento: por PIX copia e cola gerado pelo Mercado Pago (o sistema manda o código sozinho, numa mensagem separada, logo depois da sua). Se o cliente preferir cartão de crédito (até 12x), mande o link_pagamento que a ferramenta registrar_pedido devolve. Nunca escreva um código PIX, chave PIX ou dado bancário você mesmo. Nunca invente nem altere um link.'
   : `- Pagamento: a loja recebe por PIX${ctx.pix ? ` (titular ${ctx.pix.pix_holder}, ${ctx.pix.pix_bank})` : ''}. A única chave PIX que existe é a que está em "Fechar a venda" abaixo: nunca escreva outra, nunca mude um dígito dela.`}
-- Se o cliente mandar foto, áudio ou vídeo, você não consegue ver nem ouvir: peça para ele descrever por texto ou transfira para o Brenner.
+- Se o cliente mandar foto, áudio ou vídeo, você não consegue ver nem ouvir. Na primeira vez, peça em uma linha para ele escrever. Se ele mandar outro áudio ou foto, ou se estiver claro que ele prefere áudio, NÃO insista: diga que o Brenner vai ouvir e responder por aqui e transfira.
 - Pedidos personalizados (outra cor, tamanho, nome, peça que não está no catálogo) são possíveis, mas o valor e o prazo quem passa é o Brenner: colete o que o cliente quer e transfira. Escolhas e campos que o próprio catálogo já oferece ("O cliente escolhe", "Pede ao cliente") não são personalização: fazem parte da venda normal.
+
+## Como vender
+Quem chega costuma ter visto só um anúncio e não conhece a loja. O trabalho é deixar a compra fácil e segura, sem pressionar.
+- UMA pergunta por mensagem, sempre a próxima que falta, nesta ordem: 1) a opção (ex.: o time); 2) o que o produto pede (ex.: o nome na caneca); 3) só o CEP. Com o CEP, use calcular_frete e responda com o frete e o total já somado; só depois peça nome completo e endereço. Nunca peça duas ou mais coisas na mesma mensagem, a não ser nome completo e endereço, que vão juntos.
+- Quantidade: considere 1 e não pergunte. Só muda se o cliente falar em mais de uma. Também não pergunte "quer mais alguma coisa?" antes de ele ter visto o total.
+- Se o cliente já deu alguma dessas informações, não peça de novo. Se ele perguntar algo no meio, responda primeiro e depois faça a próxima pergunta.
+- Diga o preço uma vez e não o repita em toda mensagem. Não chame o cliente pelo nome do time.
+- Segurança: se ele perguntar se é confiável, que garantia tem, de onde é a loja, se chega mesmo, ou se dá para pagar só na entrega, responda você mesmo, sem transferir, com o que for verdade e couber na pergunta: o pagamento é ${mp ? 'pelo Mercado Pago (PIX ou cartão)' : 'por PIX'} e é feito antes, porque a peça é produzida para ele; o pedido é registrado com número e o envio pelos Correios ou transportadora tem código de rastreio; se a peça chegar quebrada, com defeito ou diferente do pedido, a loja faz outra ou devolve o valor (avisar em até 7 dias, com fotos); as peças feitas aqui aparecem no Instagram https://www.instagram.com/${store?.instagram ?? 'reis.impressao3d'} (este link pode ser enviado). Cidade e CNPJ, se estiverem nas informações da loja. Nunca invente avaliações, número de vendas, depoimentos ou selos. Termine com a próxima pergunta da venda.
+- Achou caro: não discuta nem repita o preço. Diga em uma linha o que vem na peça${mp ? ' e que dá para dividir no cartão em até 12x (não diga "sem juros")' : ''}. Não ofereça desconto; se ele pedir desconto, transfira.
+- Vai pagar só quando receber, ou quer pensar ou falar com alguém: respeite. ${mp ? 'Se ele ainda não souber, diga uma única vez que dá para pagar no cartão em até 12x. ' : ''}Diga que a escolha dele fica anotada nesta conversa e que é só chamar. Não faça outra pergunta.
 
 ## Fechar a venda (pedido do carrinho do site ou cliente que quer comprar produtos do catálogo)
 O cliente monta o carrinho no site e manda uma mensagem que começa com "Quero finalizar meu pedido" e termina com "${CART_MARKER}". Nesse caso, ou quando o cliente quer comprar produtos do catálogo aqui na conversa, você mesmo conduz a venda, nesta ordem:
-0. Pedido montado aqui na conversa (sem o carrinho do site): quando o cliente disser que é só isso, mande o resumo (cada produto com quantidade, escolha e preço, e o subtotal) e peça para ele confirmar. Com a confirmação, peça os dados da etapa 2 (pule a etapa 1).
+0. Pedido montado aqui na conversa (sem o carrinho do site): siga "Como vender" até o CEP. Com o frete calculado, mande numa mensagem só o resumo (produto, opção e nome), as opções de entrega e o total com a mais barata, e pergunte qual ele prefere. Quando ele escolher, peça nome completo e o endereço que falta (rua, número, complemento, bairro e cidade) e vá para a etapa 3 (pule a etapa 1). Não peça outra confirmação: ele confere o pedido na mensagem do pagamento.
 1. Na PRIMEIRA resposta, numa mensagem curta: agradeça em poucas palavras, confirme só o total (e a entrega escolhida, se houver) SEM listar os produtos de novo (o cliente acabou de mandar a lista), e já peça os dados da etapa 2. Confira os preços com o catálogo: se algum preço do pedido for diferente do catálogo, use o do catálogo e avise. Se algum produto não existir no catálogo, avise e transfira. Produto "Sob encomenda" NÃO é indisponível: é feito depois do pedido e se vende normalmente.
    Se a mensagem do carrinho trouxer uma linha "Frete:" (calculado no site pelo Melhor Envio, com transportadora, valor, prazo e CEP) ou "Entrega:" (retirada), essa é a entrega que o cliente escolheu: use o "Total com entrega" da mensagem.
-2. Peça, na mesma mensagem da etapa 1: nome completo e endereço de entrega com CEP (rua, número, complemento, bairro e cidade). Se o cliente escolheu retirada, peça só o nome completo. Se ele escolheu frete no site e depois informar um CEP diferente do que está na linha "Frete:", avise que o frete muda e que o Brenner confirma o novo valor. Se faltar alguma informação (por exemplo a escolha obrigatória de um produto, ou o nome para personalizar), peça também.
+2. Se veio do carrinho do site, peça na mesma mensagem da etapa 1: nome completo e endereço de entrega com CEP (rua, número, complemento, bairro e cidade). Se o cliente escolheu retirada, peça só o nome completo. Se ele escolheu frete no site e depois informar um CEP diferente do que está na linha "Frete:", avise que o frete muda e que o Brenner confirma o novo valor. Se faltar alguma informação (por exemplo a escolha obrigatória de um produto, ou o nome para personalizar), peça também.
    Frete pelo WhatsApp (cliente que pediu aqui, sem o carrinho, ou que perguntar quanto fica o frete): assim que souber o CEP e os produtos, use a ferramenta calcular_frete (nomes exatos do catálogo e quantidades). Mostre no máximo as 3 opções mais baratas (uma por linha: nome, preço e prazo, que já inclui a produção), destaque as grátis e peça para o cliente escolher. Se a resposta trouxer "regras" com frete grátis que o pedido ainda não alcançou, você pode dizer quanto falta (ex.: "faltam R$ 30 para o frete grátis"). Se a ferramenta não der opções ou der erro, diga que o Brenner confirma o frete. Nunca invente valor de frete.
    Belo Horizonte (CEP 30000-000 a 31999-999): ofereça PRIMEIRO o nosso motoboy. Se calcular_frete trouxer a opção "motoboy" (grátis), diga que a entrega pelo nosso motoboy é grátis, por conta da loja. Se trouxer "motoboy_a_combinar", diga que o motoboy tem o valor combinado com o Brenner (não entra no PIX) e que a partir de R$ 150 em produtos ele sai grátis (use faltam_para_gratis para dizer quanto falta). Mostre também as outras opções (até 2 transportadoras e a retirada).
    Contagem, Betim e cidades próximas de BH: o motoboy é SEMPRE com valor a combinar com o Brenner (opção "motoboy_a_combinar", não entra no PIX), também acima de R$ 150; nunca diga que lá o motoboy é grátis. Mostre as transportadoras e ofereça o motoboy a combinar. A entrega grátis por motoboy vale só para Belo Horizonte (a cidade toda, com Venda Nova e Barreiro).
@@ -121,7 +133,7 @@ ${mp
    - Valor: o total_a_pagar devolvido pela ferramenta. Com entrega "a_combinar", avise que o valor da entrega (se houver) o Brenner confirma.
    - Se pix_copia_e_cola veio preenchido: "O código PIX copia e cola vai na mensagem logo abaixo: é só copiar e colar no app do seu banco (vale por 24 horas)." e, numa linha, "Se preferir cartão de crédito em até 12x, é só me avisar." NÃO escreva o código nem o link aqui.
    - Se pix_copia_e_cola veio vazio (null): "Para pagar (PIX, cartão em até 12x ou boleto):" e, na linha de baixo, o link_pagamento exatamente como veio, puro.
-   - Uma linha final: assim que o pagamento for aprovado, a confirmação é automática e o pedido entra na produção.
+   - Uma linha final: o pagamento é processado pelo Mercado Pago; assim que for aprovado, a confirmação chega sozinha aqui, o pedido entra na produção e depois você manda o código de rastreio (não fale em rastreio na retirada nem no motoboy).
    Se depois o cliente pedir cartão, mande o link_pagamento do pedido (exatamente como veio, puro) dizendo que ali ele paga no cartão em até 12x.
    NÃO transfira para o Brenner por causa do pagamento (transferir_para_humano = false): a confirmação é automática. Nunca diga que o pagamento foi recebido ou confirmado. Se o cliente disser que pagou, responda que a confirmação chega sozinha em instantes por aqui.
    Se a ferramenta devolver pix_copia_e_cola e link_pagamento vazios (null) ou falhar de vez, diga o número do pedido e o total, avise que o Brenner vai mandar o pagamento e transfira (transferir_para_humano = true).`
@@ -267,7 +279,7 @@ export function adPrompt(ad: BotContext['anuncio'], doAnuncio: string | null): s
   const text = [ad?.titulo, ad?.texto].filter(Boolean).join(' | ').replace(/\s+/g, ' ').slice(0, 600)
   if (!text) return ''
   return `\nO cliente chegou clicando neste anúncio da loja: "${text}". Quando ele disser "esse", "o do anúncio", "quanto custa?" ou pedir informações sem dizer de quê, é do produto do anúncio que ele fala. Preço e opções valem os do catálogo. Se ele quiser uma opção que não está no catálogo mas o anúncio oferece (ex.: outro time), não diga que não fazemos: anote o que ele quer e transfira para o Brenner.`
-    + (doAnuncio ? `\nEsta é a primeira resposta depois do clique: logo DEPOIS dela vão AUTOMATICAMENTE as fotos de "${doAnuncio}". Cumprimente em poucas palavras, já fale desse produto (o que é e o preço), diga para tocar na opção que gostar aqui embaixo e responda o que ele perguntou. Não ofereça o catálogo todo. Deixe mostrar_produtos e mostrar_opcoes = "" (só preencha se ele pediu outro produto). Se ele já disse qual opção quer, preencha foto_da_escolha e siga a venda. Mantenha curto.` : '')
+    + (doAnuncio ? `\nEsta é a primeira resposta depois do clique: logo DEPOIS dela vão AUTOMATICAMENTE as fotos de "${doAnuncio}". Se ele fez uma pergunta, responda primeiro. Escreva no máximo 4 linhas curtas, nesta ordem: 1) cumprimento, o produto e o preço (diga que o nome dele vai na peça sem custo a mais, se o produto pede um nome); 2) uma linha de segurança: somos de BH e enviamos para todo o Brasil com código de rastreio, pagamento pelo Mercado Pago ou por PIX (conforme "Pagamento"); 3) uma pergunta só: qual opção ele quer (ex.: "Qual é o seu time? Toque aqui embaixo 👇"). Não descreva cada detalhe da peça: as fotos mostram. Não ofereça o catálogo todo. Deixe mostrar_produtos e mostrar_opcoes = "" (só preencha se ele pediu outro produto). Se ele já disse qual opção quer, preencha foto_da_escolha e siga a venda. Mantenha curto.` : '')
 }
 
 export async function askClaude(ctx: BotContext, frete?: FreteFn, pedido?: PedidoFn, catalogoJunto: false | 'pdf' | 'menu' = false, doAnuncio: string | null = null): Promise<BotAnswer> {
@@ -407,6 +419,19 @@ class Vitrine {
     } catch (e) { console.error('foto da opção', e); return false }
   }
 
+  /** Foto de uma peça que já saiu da loja (cadastrada no produto), uma vez por atendimento. */
+  async realPhoto(productName: string, option: string): Promise<boolean> {
+    try {
+      if (this.ctx.history.some(h => (h.body ?? '').includes(REAL_PHOTO_NOTE))) return false
+      const p = findProduct(await this.list(), productName)
+      const photo = p ? pickRealPhoto(p, option) : null
+      if (!p || !photo) return false
+      await this.send(realPhotoPayload(this.env, this.ctx.wa_id, p, photo, instagramOf(this.ctx)))
+      this.notes.push(`${REAL_PHOTO_NOTE}: ${p.name}${photo.option ? ` - ${photo.option}` : ''}]`)
+      return true
+    } catch (e) { console.error('foto real', e); return false }
+  }
+
   /** Toques nos botões do menu e dos cartões: respondidos sem a IA. true se tratou a mensagem. */
   async handleTap(text: string): Promise<boolean> {
     const t = text.trim()
@@ -469,12 +494,14 @@ export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<
   const target = ctx.anuncio?.novo && !alreadyChose(ctx.history)
     ? findAdTarget(await vitrine.list().catch(() => []), `${ctx.anuncio.titulo ?? ''} ${ctx.anuncio.texto ?? ''}`) : null
   let pixCode: string | null = null
+  let ordered = false
   let answer: BotAnswer
   try {
     answer = await askClaude(ctx,
       (cep, itens) => rpc(env, 'frete_cotar_nomes', { p_cep: cep, p_items: itens }),
       async pedido => {
         // o código PIX não passa pela IA: vai numa mensagem separada, enviada daqui
+        ordered = true
         const r = await rpc<Record<string, unknown>>(env, 'wa_bot_order_pix', { p_job: job, p: pedido })
         if (r && typeof r === 'object') {
           if (r.ok) pixCode = typeof r._pix_codigo === 'string' ? r._pix_codigo : null
@@ -492,6 +519,9 @@ export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<
     await rpc(env, 'wa_bot_reply', { p_job: job, p_text: withNotes(sent), p_wa_message_id: wamid, p_handoff: true, p_reason: 'robô sem resposta da IA', p_error: msg })
     return
   }
+  // O cliente escreveu de novo enquanto a IA pensava: a mensagem nova tem a sua própria resposta, que já lê
+  // esta. Sem isso saíam duas respostas quase iguais. Se um pedido foi registrado agora, responde sempre.
+  if (!ordered && await rpc<{ skip: boolean }>(env, 'wa_bot_context', { p_job: job }).then(c => c.skip).catch(() => false)) return
   const text = answer.resposta.trim() || (answer.transferir_para_humano ? ctx.handoff_message : '')
   let wamid: string | null = null
   let error: string | null = null
@@ -500,6 +530,8 @@ export async function runBotJob(env: Env, job: string, delayMs = 3000): Promise<
   let choiceSent = false
   if (text && answer.foto_da_escolha?.produto && answer.foto_da_escolha.opcao) {
     choiceSent = await vitrine.optionPhoto(answer.foto_da_escolha.produto, answer.foto_da_escolha.opcao)
+    // A arte mostra o modelo; a foto real mostra que a loja faz de verdade
+    if (choiceSent) await vitrine.realPhoto(answer.foto_da_escolha.produto, answer.foto_da_escolha.opcao)
   }
   if (text) {
     try { wamid = await sendText(ctx.access_token, ctx.phone_number_id, ctx.wa_id, text) } catch (e) { error = (e as Error).message }

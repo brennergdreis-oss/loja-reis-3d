@@ -43,7 +43,7 @@ select pg_temp.ok(wa_followup_run() is null, 'fora do horário não envia');
 update whatsapp_settings set followup_start_hour = 0, followup_end_hour = 24;
 
 select pg_temp.ok(wa_followup_run() = (select id from a), 'após 1 hora de silêncio envia');
-select pg_temp.ok((select url like '%/123/messages' and body->>'to' = '5531900000001' and body->'text'->>'body' ~ '^Ana\n(Bom dia|Boa tarde|Boa noite), tudo bem\?\nGostaria' from _wa_calls), 'texto vai para o cliente com o primeiro nome');
+select pg_temp.ok((select url like '%/123/messages' and body->>'to' = '5531900000001' and body->'text'->>'body' ~ '^(Bom dia|Boa tarde|Boa noite), Ana! Me conta qual é o seu time' from _wa_calls), 'texto vai para o cliente com o primeiro nome');
 select pg_temp.ok((select author = 'robo' and status = 'enviada' and wa_message_id = 'wamid.fu1' from wa_messages where conversation_id = (select id from a) order by created_at desc limit 1), 'aparece na conversa');
 update wa_messages set created_at = created_at - interval '2 hours' where conversation_id = (select id from a);
 select pg_temp.ok(wa_followup_run() is null, 'não manda de novo para quem continua em silêncio');

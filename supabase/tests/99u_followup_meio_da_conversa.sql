@@ -23,7 +23,7 @@ create temp table a as select pg_temp.conv('5561910000001', '⚽ Wesley ⚽', 61
 select pg_temp.antes((select id from a), 'Olá! Posso ter mais informações sobre isso?', 65);
 select pg_temp.ok(wa_followup_run() = (select id from a) and pg_temp.saiu((select id from a)) like 'Oi, Wesley! Ficou alguma dúvida%', 'parou no meio: pergunta se ficou dúvida, com o nome mesmo entre emojis');
 update wa_messages set created_at = created_at - interval '31 minutes' where conversation_id = (select id from a);
-select pg_temp.ok(wa_followup_run() = (select id from a) and pg_temp.saiu((select id from a)) like 'Oi, Wesley! Conseguiu ver%', 'segunda sem texto próprio usa o geral');
+select pg_temp.ok(wa_followup_run() = (select id from a) and pg_temp.saiu((select id from a)) like 'Oi, Wesley! Se quiser conhecer%continuar de onde paramos%', 'segunda leva ao Instagram e retoma');
 update wa_messages set created_at = created_at - interval '211 minutes' where conversation_id = (select id from a);
 select pg_temp.ok(wa_followup_run() = (select id from a) and pg_temp.saiu((select id from a)) like '%Wesley! Vou encerrar%', 'encerramento usa o texto geral');
 

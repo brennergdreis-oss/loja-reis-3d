@@ -16,8 +16,9 @@ type Draft = {
   option_label: string; option2_label: string; option2_values: string; note_label: string
   ship: { weight: string; length: string; width: string; height: string }
   options: { name: string; image_path: string | null; file?: File; preview?: string }[]
+  real: { path: string | null; option: string; file?: File; preview?: string }[]
 }
-const empty: Draft = { name: '', description: '', price: '', category_id: '', available: true, published: true, makerworld_url: '', image_path: null, filaments: [], parts: [], option_label: '', option2_label: '', option2_values: '', note_label: '', ship: { weight: '', length: '', width: '', height: '' }, options: [] }
+const empty: Draft = { name: '', description: '', price: '', category_id: '', available: true, published: true, makerworld_url: '', image_path: null, filaments: [], parts: [], option_label: '', option2_label: '', option2_values: '', note_label: '', ship: { weight: '', length: '', width: '', height: '' }, options: [], real: [] }
 
 export default function ProductsAdmin() {
   const toast = useToast()
@@ -119,6 +120,7 @@ export default function ProductsAdmin() {
                 option_label: p.option_label ?? '', option2_label: p.option2_label ?? '', option2_values: (p.option2_values ?? []).join(', '), note_label: p.note_label ?? '',
                 ship: { weight: p.ship_weight_g?.toString() ?? '', length: p.ship_length_cm?.toString().replace('.', ',') ?? '', width: p.ship_width_cm?.toString().replace('.', ',') ?? '', height: p.ship_height_cm?.toString().replace('.', ',') ?? '' },
                 options: (p.option_values ?? []).map(name => ({ name, image_path: p.option_images?.[name] ?? null })),
+                real: (p.real_photos ?? []).map(x => ({ path: x.path, option: x.option ?? '' })),
               })}>Editar</button>
               <button className="btn btn-outline" disabled={!p.image_path} title={p.image_path ? 'Publicar no Instagram' : 'Adicione uma foto para publicar'} onClick={() => setIgProduct({ product: p, mode: 'feed' })}>Instagram</button>
               <button className="btn btn-outline" disabled={!p.image_path} title={p.image_path ? 'Publicar como Story no Instagram' : 'Adicione uma foto para publicar'} onClick={() => setIgProduct({ product: p, mode: 'story' })}>Story</button>
@@ -201,7 +203,19 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
           newOptionPhotos.push(path); optionImages[o.name] = path
         } else if (o.image_path) optionImages[o.name] = o.image_path
       }
+      // fotos de peças prontas (o robô manda ao cliente)
+      const realPhotos: { path: string; option: string | null }[] = []
+      for (const x of d.real) {
+        const option = opts.some(o => o.name === x.option) ? x.option : null
+        if (x.path) { realPhotos.push({ path: x.path, option }); continue }
+        if (!x.file) continue
+        const path = `produtos/${crypto.randomUUID()}.jpg`
+        const up = await supabase.storage.from(IMAGE_BUCKET).upload(path, await compressImage(x.file), { contentType: 'image/jpeg', cacheControl: '31536000' })
+        if (up.error) { if (newOptionPhotos.length) await supabase.storage.from(IMAGE_BUCKET).remove(newOptionPhotos); throw up.error }
+        newOptionPhotos.push(path); realPhotos.push({ path, option })
+      }
       const row = {
+        real_photos: realPhotos,
         name: d.name.trim(), description: d.description.trim() || null, price: Math.round(price * 100) / 100,
         category_id: d.category_id || null, available: d.available, published: d.published,
         makerworld_url: mw || null, image_path,
@@ -247,6 +261,8 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
       const kept = new Set(Object.values(optionImages))
       const oldOptionPhotos = draft.options.map(o => o.image_path).filter((x): x is string => !!x && !kept.has(x))
       if (oldOptionPhotos.length) await supabase.storage.from(IMAGE_BUCKET).remove(oldOptionPhotos)
+      const goneReal = draft.real.map(x => x.path).filter((x): x is string => !!x && !realPhotos.some(y => y.path === x))
+      if (goneReal.length) await supabase.storage.from(IMAGE_BUCKET).remove(goneReal)
       toast(d.id ? 'Produto atualizado.' : 'Produto cadastrado.')
       onSaved()
     } catch (err) {
@@ -324,6 +340,27 @@ function ProductForm({ draft, categories, filaments, onClose, onSaved }: {
           <label style={{ marginTop: 12 }}>Observação do cliente (opcional)<input placeholder="Ex.: Nome para personalizar a caneca" value={d.note_label} onChange={e => set('note_label', e.target.value)} /></label>
           <p className="muted small">Se preencher, a página do produto mostra um campo com esse título para o cliente escrever (ex.: o nome dele), e o texto vai na mensagem do WhatsApp.</p>
           <p className="muted small">Com "Várias fotos de uma vez", cada foto vira uma opção com o nome tirado do arquivo (confira os nomes antes de salvar).</p>
+        </fieldset>
+        <fieldset className="panel">
+          <legend>Fotos reais da peça (opcional)</legend>
+          <p className="muted small" style={{ marginTop: 0 }}>Fotos de peças prontas, tiradas na loja ou enviadas por clientes que autorizaram. Quando o cliente escolhe a opção no WhatsApp, o robô manda uma delas, para mostrar que a peça é de verdade. Vai a foto da mesma opção; se não houver, vai uma marcada como "Serve para todas". A foto de outra opção nunca vai (ex.: o clube rival).</p>
+          <div className="fil-rows">
+            {d.real.map((x, i) => (
+              <div key={x.path ?? x.preview} className="fil-row option-row">
+                {x.preview ? <img src={x.preview} alt="" className="option-thumb" /> : <ProductImage path={x.path} alt="" className="option-thumb" />}
+                <label>O que aparece na foto {i + 1}<select value={x.option} onChange={e => set('real', d.real.map((y, j) => j === i ? { ...y, option: e.target.value } : y))}>
+                  <option value="">Serve para todas</option>
+                  {d.options.map(o => o.name.trim()).filter(Boolean).map(n => <option key={n} value={n}>{n}</option>)}
+                </select></label>
+                <button type="button" className="btn btn-danger-outline" onClick={() => set('real', d.real.filter((_, j) => j !== i))}>Remover</button>
+              </div>))}
+          </div>
+          <label className="btn btn-outline" style={{ marginTop: 8 }}>+ Fotos reais
+            <input type="file" accept="image/*" multiple hidden onChange={e => {
+              const files = [...(e.target.files ?? [])]; if (!files.length) return
+              set('real', [...d.real, ...files.map(f => ({ path: null, option: '', file: f, preview: URL.createObjectURL(f) }))])
+              e.target.value = ''
+            }} /></label>
         </fieldset>
         <fieldset className="panel">
           <legend>Filamento por unidade</legend>
