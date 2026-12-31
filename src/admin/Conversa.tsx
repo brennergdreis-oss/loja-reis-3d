@@ -162,6 +162,7 @@ export default function Conversa() {
   if (missing) return <p className="empty">Conversa não encontrada. <Link className="link" to="/gestor/atendimento">Voltar</Link></p>
   if (!c) return <p className="muted">Carregando...</p>
   const open = windowOpen(c)
+  const closed = c.mode === 'robo' && (c.stage === 'perdido' || c.stage === 'concluido')
 
   return (
     <section>
@@ -179,7 +180,8 @@ export default function Conversa() {
 
       <div className={`chat-layout${tab === 'pedido' ? ' with-order' : ''}`}>
         <div className="chat">
-          <div className="chat-mode">{c.mode === 'robo' ? '🤖 O robô está respondendo este cliente.' : '👤 Você está atendendo. O robô não responde até você devolver.'}</div>
+          <div className="chat-mode">{closed ? `✔️ Atendimento encerrado (${c.stage === 'perdido' ? 'Perdido' : 'Concluído'}). Se o cliente escrever de novo, o robô atende.`
+            : c.mode === 'robo' ? '🤖 O robô está respondendo este cliente.' : '👤 Você está atendendo. O robô não responde até você devolver.'}</div>
           <div className="chat-msgs">
             {msgs.length === 0 && <p className="muted center">Sem mensagens.</p>}
             {msgs.map(m => (
