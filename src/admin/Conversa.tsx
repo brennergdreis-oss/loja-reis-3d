@@ -20,8 +20,8 @@ export default function Conversa() {
   const [text, setText] = useState('')
   const [photos, setPhotos] = useState<Photo[]>([])           // escolhidas, ainda não enviadas
   const [links, setLinks] = useState<Record<string, string>>({}) // fotos e áudios guardados: caminho -> link temporário
-  const [audioErrors, setAudioErrors] = useState<Record<string, string>>({}) // áudio que não deu para baixar: mensagem -> motivo
-  const audioAsked = useRef(new Set<string>())
+  const [mediaErrors, setMediaErrors] = useState<Record<string, string>>({}) // foto ou áudio que não deu para baixar: mensagem -> motivo
+  const mediaAsked = useRef(new Set<string>())
   const [recording, setRecording] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const [notes, setNotes] = useState('')
@@ -73,27 +73,41 @@ export default function Conversa() {
     if (missingLinks.length) mediaLinks(missingLinks).then(l => { if (Object.keys(l).length) setLinks(old => ({ ...old, ...l })) })
   }, [msgs])
 
-  // Áudio novo do cliente: traz da Meta e guarda. Uma tentativa por áudio; depois, só pelo botão.
-  async function fetchAudio(messageId: string) {
-    audioAsked.current.add(messageId)
-    setAudioErrors(old => ({ ...old, [messageId]: '' }))
+  // Foto ou áudio novo do cliente: traz da Meta e guarda. Uma tentativa por arquivo; depois, só pelo botão.
+  async function fetchMedia(messageId: string) {
+    mediaAsked.current.add(messageId)
+    setMediaErrors(old => ({ ...old, [messageId]: '' }))
     try {
       const { media_path } = await waCall<{ media_path: string }>('media', { message_id: messageId })
       setMsgs(list => list.map(m => m.id === messageId ? { ...m, media_path } : m))
-    } catch (err) { setAudioErrors(old => ({ ...old, [messageId]: (err as Error).message })) }
+    } catch (err) { setMediaErrors(old => ({ ...old, [messageId]: (err as Error).message })) }
   }
   useEffect(() => {
-    for (const m of msgs) if (m.type === 'audio' && m.media_id && !m.media_path && !audioAsked.current.has(m.id)) fetchAudio(m.id)
+    for (const m of msgs) if ((m.type === 'audio' || m.type === 'image') && m.media_id && !m.media_path && !mediaAsked.current.has(m.id)) fetchMedia(m.id)
   }, [msgs])
 
   function audioBubble(m: WaMessage) {
     const src = m.media_path && links[m.media_path]
     if (src) return <audio className="bubble-audio" controls preload="metadata" src={src} aria-label={m.direction === 'in' ? 'Áudio do cliente' : 'Áudio enviado'} />
-    if (audioErrors[m.id]) return <>
+    if (mediaErrors[m.id]) return <>
       <div className="bubble-text">[áudio]</div>
-      <div className="bubble-error">Não consegui carregar o áudio. {audioErrors[m.id]} <button type="button" className="link" onClick={() => fetchAudio(m.id)}>Tentar de novo</button></div>
+      <div className="bubble-error">Não consegui carregar o áudio. {mediaErrors[m.id]} <button type="button" className="link" onClick={() => fetchMedia(m.id)}>Tentar de novo</button></div>
     </>
     return <div className="bubble-text">{m.media_id || m.media_path ? '🎤 Carregando áudio...' : m.body}</div>
+  }
+
+  function photoBubble(m: WaMessage) {
+    const src = m.media_path && links[m.media_path]
+    const caption = m.body?.replace(/^\[foto\]\s*/, '')
+    if (src) return <>
+      <a href={src} target="_blank" rel="noopener" title="Abrir a foto em tamanho real"><img className="bubble-photo" src={src} alt={m.direction === 'in' ? 'Foto do cliente' : 'Foto enviada'} onLoad={() => endRef.current?.scrollIntoView({ block: 'end' })} /></a>
+      {caption && <div className="bubble-text">{caption}</div>}
+    </>
+    if (mediaErrors[m.id]) return <>
+      <div className="bubble-text">{m.body}</div>
+      <div className="bubble-error">Não consegui carregar a foto. {mediaErrors[m.id]} <button type="button" className="link" onClick={() => fetchMedia(m.id)}>Tentar de novo</button></div>
+    </>
+    return <div className="bubble-text">{m.media_id || m.media_path ? `📷 Carregando foto... ${caption ?? ''}` : m.body}</div>
   }
 
   function addPhotos(files: File[]) {
@@ -187,10 +201,7 @@ export default function Conversa() {
             {msgs.map(m => (
               <div key={m.id} className={`bubble ${m.direction === 'in' ? 'in' : m.author === 'robo' ? 'bot' : 'out'}`}>
                 {m.direction === 'out' && <div className="bubble-author">{m.author === 'robo' ? 'Robô' : 'Você'}</div>}
-                {m.type === 'audio' ? audioBubble(m) : <>
-                  {m.media_path && links[m.media_path] && <a href={links[m.media_path]} target="_blank" rel="noopener"><img className="bubble-photo" src={links[m.media_path]} alt="Foto enviada" onLoad={() => endRef.current?.scrollIntoView({ block: 'end' })} /></a>}
-                  <div className="bubble-text">{m.media_path && links[m.media_path] ? m.body?.replace(/^\[foto\]\s*/, '') : m.body}</div>
-                </>}
+                {m.type === 'audio' ? audioBubble(m) : m.type === 'image' || m.media_path ? photoBubble(m) : <div className="bubble-text">{m.body}</div>}
                 <div className="bubble-meta">{fmtDateTime(m.created_at)}{m.direction === 'out' && m.status ? ` · ${STATUS_ICON[m.status] ?? m.status}` : ''}</div>
                 {m.error && <div className="bubble-error">{m.error}</div>}
               </div>
