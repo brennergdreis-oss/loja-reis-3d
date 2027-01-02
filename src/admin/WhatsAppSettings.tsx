@@ -14,7 +14,7 @@ interface Settings {
   notify_customers: boolean; notify_stock: boolean; owner_phone: string | null; templates: Record<string, string>; templates_checked_at: string | null
   followup_start_hour: number; followup_end_hour: number
 }
-interface FollowUp { step: number; enabled: boolean; minutes: number; audience: 'anuncio_31' | 'todos'; message: string; message_active: string | null }
+interface FollowUp { step: number; enabled: boolean; minutes: number; audience: 'anuncio_31' | 'todos'; message: string; message_active: string | null; message_other: string | null }
 interface Step { step: string; ok: boolean; detail?: string }
 
 const MODELS = [
@@ -69,7 +69,7 @@ export default function WhatsAppSettings() {
       bot_enabled: d.bot_enabled, bot_instructions: d.bot_instructions ?? INSTR_TEMPLATE, handoff_message: d.handoff_message,
       notify_customers: d.notify_customers, notify_stock: d.notify_stock, owner_phone: d.owner_phone ? formatWa(d.owner_phone) : '',
       followup_start_hour: d.followup_start_hour, followup_end_hour: d.followup_end_hour })
-    const fu = await supabase.from('wa_followup_steps').select('step, enabled, minutes, audience, message, message_active').order('step')
+    const fu = await supabase.from('wa_followup_steps').select('step, enabled, minutes, audience, message, message_active, message_other').order('step')
     if (fu.error) toast(friendlyError(fu.error), 'error')
     else setFollowUps(fu.data as FollowUp[])
     const n = await supabase.from('wa_notifications').select(NOTICE_SELECT).order('created_at', { ascending: false }).limit(15)
@@ -112,7 +112,7 @@ export default function WhatsAppSettings() {
     const { error } = await supabase.from('whatsapp_settings').update(row).eq('id', 1)
     if (error) { setBusy(false); return toast(friendlyError(error), 'error') }
     for (const { step, ...x } of followUps) {
-      const r = await supabase.from('wa_followup_steps').update({ ...x, message: x.message.trim(), message_active: x.message_active?.trim() || null }).eq('step', step)
+      const r = await supabase.from('wa_followup_steps').update({ ...x, message: x.message.trim(), message_active: x.message_active?.trim() || null, message_other: x.message_other?.trim() || null }).eq('step', step)
       if (r.error) { setBusy(false); return toast(friendlyError(r.error), 'error') }
     }
     setSecrets({ access_token: '', app_secret: '', anthropic_api_key: '' })
@@ -202,6 +202,7 @@ export default function WhatsAppSettings() {
               <option value="anuncio_31">Só DDD 31 que veio de anúncio pago</option></select></label>
           </div>
           <label>Texto para quem só mandou a primeira mensagem<textarea rows={x.message.split('\n').length > 3 ? 6 : 3} maxLength={1000} value={x.message} onChange={e => setFollowUp(x.step, { message: e.target.value })} /></label>
+          <label>Texto para quem só mandou a primeira mensagem e procura outra peça, sem ser caneca<textarea rows={3} maxLength={1000} placeholder="Em branco: usa o texto de cima" value={x.message_other ?? ''} onChange={e => setFollowUp(x.step, { message_other: e.target.value })} /></label>
           <label>Texto para quem parou no meio da conversa<textarea rows={3} maxLength={1000} placeholder="Em branco: usa o texto de cima" value={x.message_active ?? ''} onChange={e => setFollowUp(x.step, { message_active: e.target.value })} /></label>
         </div>)}
         <p className="muted small">A mesma mensagem não se repete para o mesmo cliente em 24 horas. Não vai para conversa que você assumiu ou encerrou, para quem já fez pedido nos últimos 7 dias, nem para quem se despediu. Fora do horário, espera a abertura, desde que não tenham passado 24h da última mensagem do cliente (limite do WhatsApp).</p>
